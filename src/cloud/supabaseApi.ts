@@ -233,5 +233,18 @@ export function supabaseApi(client?: SupabaseClient): CloudApi {
     async uninvitePerson(email) {
       check(await sb.rpc('uninvite_person', { person: email }))
     },
+    async requestAccess(email, name, note) {
+      check(await sb.rpc('request_access', { person: email, who: name, why: note }))
+    },
+    async accessRequests() {
+      const rows = check(await sb.rpc('list_requests')) as { email: string; name: string; note: string; created_at: string }[]
+      return (rows ?? []).map((r) => ({ email: r.email, name: r.name ?? '', note: r.note ?? '', at: r.created_at }))
+    },
+    async approveRequest(email) {
+      check(await sb.rpc('approve_request', { person: email }))
+    },
+    async declineRequest(email) {
+      check(await sb.rpc('decline_request', { person: email }))
+    },
   }
 }

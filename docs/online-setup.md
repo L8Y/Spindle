@@ -11,21 +11,25 @@ playlist with a link that friends open on WhatsApp to join. It runs on a free
 ## Where it stands (Dec 6, 2026)
 
 Online mode is **on**, and sign-in is **invite only**. The `spindle` project
-(Mumbai, free plan) exists, all three migrations in `supabase/migrations/` have
+(Mumbai, free plan) exists, the migrations in `supabase/migrations/` have
 run, and its Project URL and publishable key are in `src/cloud/config.ts`.
 What's left is in Supabase's dashboard only, steps 3 and 4 below: the sign-in
 link settings and, if you want it, the code in the sign-in emails.
 
 ## Invite only
 
-Only emails on the invite list can make an account. Whoever runs Spindle is an
-**admin** and manages the list in the app: sign in, tap your name at the top,
-and use *Who can sign in* to add an email, tap *Invite*, then *Tell … on
-WhatsApp* to send them the link. Anyone else who tries gets "Spindle sign-in is
-invite only for now". People already signed up keep their accounts if you take
-them off the list.
+Only emails on the invite list can make an account, and you are the only
+**admin**. Sign in and tap your name at the top to manage it:
 
-The check lives in the database (`20261206180000_invite_only.sql`), so leave
+- **Asking to join.** Someone who isn't on the list and tries to sign in can
+  leave their name and a short note. They show up here; tap *Let in* to put
+  their email on the list, or *Turn down*. Spindle doesn't message them, so the
+  *Email them* button opens your mail app with a short note to send. A turned
+  down email stays turned down even if it asks again.
+- **Who can sign in.** Add an email yourself, tap *Invite*, then *Tell … on
+  WhatsApp*. People already signed up keep their accounts if you take them off.
+
+The check lives in the database (`20261206180000_invite_only.sql`, with requests in `20261206190000_access_requests.sql`), so leave
 Supabase's *Allow new users to sign up* switched **on**: switching it off would
 also stop invited people from signing up by email link or code.
 
@@ -46,7 +50,8 @@ either land on the wall as records by themselves or get pressed by hand.
    [`supabase/migrations/20261206120000_spindle_online.sql`](../supabase/migrations/20261206120000_spindle_online.sql)
    and press *Run*. It should finish with "Success. No rows returned". Then do the
    same with `supabase/migrations/20261206163000_tighten_function_access.sql`
-   and `supabase/migrations/20261206180000_invite_only.sql`.
+   `supabase/migrations/20261206180000_invite_only.sql` and
+   `supabase/migrations/20261206190000_access_requests.sql`.
 3. **Let sign-in links come back to the site.** Open *Authentication > URL
    Configuration*:
    - Site URL: `https://l8y.github.io/Spindle/`

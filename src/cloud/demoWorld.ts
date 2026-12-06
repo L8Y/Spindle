@@ -34,6 +34,8 @@ export function demoApi() {
   w.users.set(me.id, me)
   w.admins.add(me.id)
   w.inviteList = new Set(['asha@example.com', 'you@example.com', 'ravi@example.com'])
+  // someone already waiting for your yes
+  w.requests.set('kiran@example.com', { name: 'Kiran', note: 'We met at the record fair in Bandra', at: new Date().toISOString(), declined: false })
   // every "emailed" code is 123456 here
   return memoryApi(w)
 }

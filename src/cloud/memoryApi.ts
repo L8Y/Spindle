@@ -21,6 +21,8 @@ export interface MemoryWorld {
   /** when set, only these emails may make an account (like the database's invite list) */
   inviteList?: Set<string>
   admins: Set<string>
+  /** who asked to join, like the database's access_requests */
+  requests: Map<string, { name: string; note: string; at: string; declined: boolean }>
 }
 
 export const memoryWorld = (): MemoryWorld => ({
@@ -31,6 +33,7 @@ export const memoryWorld = (): MemoryWorld => ({
   invites: new Map(),
   outbox: new Map(),
   admins: new Set(),
+  requests: new Map(),
 })
 
 let n = 0
@@ -202,10 +205,39 @@ export function memoryApi(world: MemoryWorld = memoryWorld(), signedInAs?: strin
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(clean)) throw new Error('That email address doesn’t look right')
       world.inviteList = world.inviteList ?? new Set()
       world.inviteList.add(clean)
+      world.requests.delete(clean)
     },
     async uninvitePerson(email) {
       if (!me || !world.admins.has(me)) throw new Error('Only an admin can change the invite list')
       world.inviteList?.delete(email.trim().toLowerCase())
+    },
+    async requestAccess(email, name, note) {
+      const clean = email.trim().toLowerCase()
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(clean)) throw new Error('That email address doesn’t look right')
+      if (world.inviteList?.has(clean)) return
+      const had = world.requests.get(clean)
+      if (had?.declined) return
+      world.requests.set(clean, { name: name.trim().slice(0, 60), note: note.trim().slice(0, 280), at: new Date().toISOString(), declined: false })
+    },
+    async accessRequests() {
+      if (!me || !world.admins.has(me)) throw new Error('Only an admin can see requests to join')
+      return [...world.requests.entries()]
+        .filter(([, r]) => !r.declined)
+        .reverse()
+        .map(([email, r]) => ({ email, name: r.name, note: r.note, at: r.at }))
+    },
+    async approveRequest(email) {
+      if (!me || !world.admins.has(me)) throw new Error('Only an admin can let people in')
+      const clean = email.trim().toLowerCase()
+      if (!world.requests.has(clean)) throw new Error('That request isn’t there any more')
+      world.inviteList = world.inviteList ?? new Set()
+      world.inviteList.add(clean)
+      world.requests.delete(clean)
+    },
+    async declineRequest(email) {
+      if (!me || !world.admins.has(me)) throw new Error('Only an admin can turn down requests')
+      const r = world.requests.get(email.trim().toLowerCase())
+      if (r) r.declined = true
     },
   }
 }

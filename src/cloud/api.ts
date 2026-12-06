@@ -58,6 +58,14 @@ export interface PersonInvite {
   joined: boolean
 }
 
+/** someone who asked to join, waiting for the admin's yes or no */
+export interface AccessRequest {
+  email: string
+  name: string
+  note: string
+  at: string
+}
+
 export interface CloudApi {
   currentUser(): Promise<CloudUser | null>
   onUserChange(cb: (u: CloudUser | null) => void): () => void
@@ -91,11 +99,15 @@ export interface CloudApi {
   invitedPeople(): Promise<PersonInvite[]>
   invitePerson(email: string): Promise<void>
   uninvitePerson(email: string): Promise<void>
+  /** anyone can ask to join; it never says whether the email was already on the list */
+  requestAccess(email: string, name: string, note: string): Promise<void>
+  accessRequests(): Promise<AccessRequest[]>
+  approveRequest(email: string): Promise<void>
+  declineRequest(email: string): Promise<void>
 }
 
 /** what to say when an email that isn't on the invite list tries to sign in */
-export const NOT_INVITED =
-  'Spindle sign-in is invite only for now, and that email isn’t on the list. Ask whoever runs Spindle to invite you.'
+export const NOT_INVITED = 'Spindle sign-in is invite only for now, and that email isn’t on the list yet.'
 
 /** turn whatever a call threw into one plain sentence */
 export function plainError(e: unknown): string {

@@ -22,3 +22,8 @@ admin's invite lets that email in, and nobody else can read or change the list
 or make themselves an admin. Load the stub and all three migrations first, in
 date order. Run `sharing_rules.sql` before the invite-only migration, since it
 makes accounts nobody invited.
+
+`access_requests.sql` checks asking to join: anyone can ask, only the admin can
+see, approve or turn down requests, an approved email can then sign up, and a
+turned-down email stays turned down. Run it after `invite_only.sql`, with the
+`20261206190000_access_requests.sql` migration loaded.

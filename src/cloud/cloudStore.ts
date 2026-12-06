@@ -6,7 +6,7 @@ import { CLOUD_PREFIX, getBlob, setCloudFetch } from '../lib/db'
 import { SIDES, allTracks } from '../lib/sides'
 import type { SideId, VinylFinish, VinylRecord } from '../types'
 import { cloudConfigured } from './config'
-import { plainError, type CloudApi, type CloudPlaylist, type CloudRecord, type CloudUser, type InvitePreview, type PersonInvite } from './api'
+import { NOT_INVITED, plainError, type AccessRequest, type CloudApi, type CloudPlaylist, type CloudRecord, type CloudUser, type InvitePreview, type PersonInvite } from './api'
 
 export type CloudStatus = 'starting' | 'off' | 'guest' | 'signed-in'
 
@@ -27,6 +27,12 @@ interface CloudState {
   admin: boolean
   /** the invite list, for admins */
   people: PersonInvite[]
+  /** people who asked to join, for admins */
+  requests: AccessRequest[]
+  /** the email that just tried to sign in without being on the list */
+  notInvited: string | null
+  /** the email we've sent a request to join for */
+  requestSentFor: string | null
 
   setOpen: (open: boolean) => void
   sendLink: (email: string) => Promise<void>
@@ -47,6 +53,12 @@ interface CloudState {
   loadPeople: () => Promise<void>
   invitePerson: (email: string) => Promise<boolean>
   uninvitePerson: (email: string) => Promise<void>
+  /** after being turned away: ask the admin to let this email in */
+  askToJoin: (name: string, note: string) => Promise<void>
+  approveRequest: (email: string) => Promise<boolean>
+  declineRequest: (email: string) => Promise<void>
+  /** back to the plain sign-in form */
+  startOver: () => void
 }
 
 let api: CloudApi | null = null
@@ -117,6 +129,9 @@ export const useCloud = create<CloudState>()((set, get) => {
     error: null,
     admin: false,
     people: [],
+    requests: [],
+    notInvited: null,
+    requestSentFor: null,
 
     setOpen: (open) => set({ open, error: null }),
 
@@ -128,7 +143,19 @@ export const useCloud = create<CloudState>()((set, get) => {
         return true
       })
       if (ok) set({ linkSentTo: clean })
+      // not on the list: offer to ask for a place instead of just saying no
+      else if (get().error === NOT_INVITED) set({ error: null, notInvited: clean })
     },
+    async askToJoin(name, note) {
+      const email = get().notInvited
+      if (!email) return
+      const ok = await run('Sending your request…', async (a) => {
+        await a.requestAccess(email, name.trim(), note.trim())
+        return true
+      })
+      if (ok) set({ notInvited: null, requestSentFor: email })
+    },
+    startOver: () => set({ notInvited: null, requestSentFor: null, linkSentTo: null, error: null }),
     async verifyCode(code) {
       const email = get().linkSentTo
       if (!email) return
@@ -234,8 +261,11 @@ export const useCloud = create<CloudState>()((set, get) => {
 
     async loadPeople() {
       if (!get().admin) return
-      const people = await run('Fetching the invite list…', (a) => a.invitedPeople())
-      if (people) set({ people })
+      const got = await run('Fetching the invite list…', async (a) => ({
+        people: await a.invitedPeople(),
+        requests: await a.accessRequests(),
+      }))
+      if (got) set(got)
     },
     async invitePerson(email) {
       const clean = email.trim().toLowerCase()
@@ -252,6 +282,19 @@ export const useCloud = create<CloudState>()((set, get) => {
       toast(`${clean} can sign in now.`)
       return true
     },
+    async approveRequest(email) {
+      const ok = await run('Letting them in…', async (a) => {
+        await a.approveRequest(email)
+        return true
+      })
+      if (ok) useSpindle.getState().toast(`${email} can sign in now.`)
+      await get().loadPeople()
+      return !!ok
+    },
+    async declineRequest(email) {
+      await run('Turning it down…', (a) => a.declineRequest(email))
+      await get().loadPeople()
+    },
     async uninvitePerson(email) {
       const ok = await run('Taking them off the list…', async (a) => {
         await a.uninvitePerson(email)
@@ -263,6 +306,14 @@ export const useCloud = create<CloudState>()((set, get) => {
 })
 
 /** the message an admin sends someone they've invited */
+/** the note an admin sends someone whose request they've said yes to */
+export function approvedMessage(email: string) {
+  const u = new URL(window.location.href)
+  u.hash = ''
+  u.search = ''
+  return `Good news: you can sign in to Spindle now. Open ${u.toString()} , tap Guest at the top, and sign in with ${email}.`
+}
+
 export function inviteMessage(email: string) {
   const u = new URL(window.location.href)
   u.hash = ''
@@ -411,8 +462,15 @@ async function onUser(u: CloudUser | null, initial = false) {
   useCloud.setState({ user: u, status: u ? 'signed-in' : 'guest', linkSentTo: u ? null : useCloud.getState().linkSentTo })
   if (u && u.id !== was?.id) {
     const admin = api ? await api.amAdmin().catch(() => false) : false
-    useCloud.setState({ admin, people: [] })
-    if (admin) void useCloud.getState().loadPeople()
+    useCloud.setState({ admin, people: [], requests: [] })
+    if (admin)
+      void useCloud
+        .getState()
+        .loadPeople()
+        .then(() => {
+          const n = useCloud.getState().requests.length
+          if (n) toast(`${n} ${n === 1 ? 'person is' : 'people are'} asking to join Spindle.`)
+        })
     watchWall()
     await useCloud.getState().refresh()
     await useCloud.getState().syncAll()
@@ -421,7 +479,7 @@ async function onUser(u: CloudUser | null, initial = false) {
   if (!u && was) {
     unsubWall?.()
     unsubWall = null
-    useCloud.setState({ playlists: [], admin: false, people: [] })
+    useCloud.setState({ playlists: [], admin: false, people: [], requests: [] })
     // what came down from online leaves this browser with you
     for (const r of useSpindle.getState().records) if (r.cloud?.pulled) useSpindle.getState().deleteRecord(r.id)
     toast('Signed out. Records you pressed in this browser stay here.')
@@ -473,5 +531,5 @@ export function resetCloud() {
   unsubWall?.()
   unsubWall = null
   setCloudFetch(null)
-  useCloud.setState({ status: 'starting', user: null, playlists: [], open: false, joinToken: null, invite: null, linkSentTo: null, busy: null, error: null, admin: false, people: [] })
+  useCloud.setState({ status: 'starting', user: null, playlists: [], open: false, joinToken: null, invite: null, linkSentTo: null, busy: null, error: null, admin: false, people: [], requests: [], notInvited: null, requestSentFor: null })
 }
