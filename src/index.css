@@ -302,3 +302,8 @@ div.prompt { padding: 0 16px; cursor: default; pointer-events: none; }
   .row-act .btn:first-child { min-width: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .spin, .onair { animation: none; } }
+
+/* shown when the browser can't draw the room */
+.no-3d { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 32px; text-align: center; color: #f3e6cc; background: #120e0b; }
+.no-3d h1 { font-family: 'DM Serif Display', Georgia, serif; font-weight: 400; font-size: 28px; margin: 0; }
+.no-3d p { max-width: 460px; line-height: 1.5; margin: 0; color: #d9c7a3; }

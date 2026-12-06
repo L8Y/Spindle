@@ -19,6 +19,12 @@ import { angleForProgress, progressForAngle, ARM_LEAD_IN, ARM_END, overGrooves }
 URL.createObjectURL = () => 'blob:x'
 URL.revokeObjectURL = () => {}
 HTMLMediaElement.prototype.load = () => {}
+// pretend the browser can draw 3D, so the room guard lets the app through
+const plainGetContext = HTMLCanvasElement.prototype.getContext
+HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, ...rest: unknown[]) {
+  if (kind === 'webgl' || kind === 'webgl2') return {} as WebGLRenderingContext
+  return (plainGetContext as (...a: unknown[]) => unknown).call(this, kind, ...rest)
+} as typeof HTMLCanvasElement.prototype.getContext
 HTMLMediaElement.prototype.pause = () => {}
 globalThis.ResizeObserver ??= class {
   observe() {}

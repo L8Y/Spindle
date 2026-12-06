@@ -5,6 +5,7 @@ import { useMediaSession } from "./audio/mediaSession";
 import { makeDemoCover, makeDemoTrack } from "./audio/demo";
 import { blobUrl, deleteBlob, putBlob, uid } from "./lib/db";
 import { Room } from "./room/Room";
+import { RoomGuard } from "./components/NeedsWebGL";
 import { Hud } from "./hud/Hud";
 import type { VinylRecord } from "./types";
 
@@ -166,8 +167,10 @@ export default function App() {
   useMediaSession();
   return (
     <div className="app">
-      <Room />
-      <Hud />
+      <RoomGuard>
+        <Room />
+        <Hud />
+      </RoomGuard>
     </div>
   );
 }
