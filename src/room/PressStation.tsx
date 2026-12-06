@@ -1,3 +1,5 @@
+import { RBox } from '../three/RBox'
+import { useDraftTracks } from '../hud/PressPanel'
 import { useFrame } from '@react-three/fiber'
 import { RoundedBox } from '@react-three/drei'
 import { useMemo, useRef } from 'react'
@@ -9,7 +11,7 @@ import { RecordDisc, useDraftTex } from './vinyl3d'
 import { plateTexture } from './textures'
 import { PRESETS } from './presets'
 
-const IRON = '#2f4a3c'
+const IRON = '#0d5f5c'
 const CHROME = { color: '#c8ccd2', metalness: 0.95, roughness: 0.2 }
 
 /** a workbench against the left wall with a little hydraulic record press on it */
@@ -17,7 +19,7 @@ export function PressStation({ onUse }: { onUse: () => void }) {
   const t = PRESS_TABLE
   const mode = useRoom((s) => s.mode)
   const here = mode === 'press'
-  const sign = useMemo(() => plateTexture('PRESSING ROOM', '#f1e6cc', '#5a2a1b', 1024, 160, 'serif'), [])
+  const sign = useMemo(() => plateTexture('PRESSING ROOM', '#ffc94a', '#7a1c26', 1024, 160, 'serif'), [])
   return (
     <group
       onClick={
@@ -57,19 +59,19 @@ function Workbench() {
       </RoundedBox>
       {legs.map(([x, z], i) => (
         <mesh key={i} position={[x, (t.h - 0.06) / 2, z]} castShadow>
-          <boxGeometry args={[0.07, t.h - 0.06, 0.07]} />
+          <RBox args={[0.07, t.h - 0.06, 0.07]} />
           <meshStandardMaterial color="#5c3820" roughness={0.7} />
         </mesh>
       ))}
       {/* lower shelf */}
       <mesh position={[t.x, 0.18, t.z]} receiveShadow castShadow>
-        <boxGeometry args={[t.w - 0.08, 0.025, t.d - 0.08]} />
+        <RBox args={[t.w - 0.08, 0.025, t.d - 0.08]} />
         <meshStandardMaterial color="#5c3820" roughness={0.7} />
       </mesh>
       {/* boxes of blank sleeves on the shelf */}
       {[-0.6, 0, 0.55].map((dz, i) => (
         <mesh key={i} position={[t.x + 0.04, 0.18 + 0.12, t.z + dz]} castShadow>
-          <boxGeometry args={[0.36, 0.22, 0.38]} />
+          <RBox args={[0.36, 0.22, 0.38]} />
           <meshStandardMaterial color={['#b89b6c', '#a88a5c', '#c4a878'][i]} roughness={0.9} />
         </mesh>
       ))}
@@ -79,6 +81,7 @@ function Workbench() {
 
 function useDraft() {
   const p = useRoom((s) => s.press)
+  const sides = useDraftTracks()
   const rec = useMemo<VinylRecord>(
     () => ({
       id: 'draft',
@@ -87,13 +90,12 @@ function useDraft() {
       color: p.color,
       accent: p.accent,
       finish: p.finish,
-      audioKey: '',
-      duration: 0,
+      sides,
       dust: 0,
       pressedAt: 0,
       plays: 0,
     }),
-    [p.title, p.color, p.accent, p.finish],
+    [p.title, p.color, p.accent, p.finish, sides],
   )
   return { p, rec }
 }
@@ -111,7 +113,7 @@ function Press() {
   const steam = useRef<THREE.Group>(null)
   const lamp = useRef<THREE.MeshStandardMaterial>(null)
   const since = useRef({ phase: p.phase, at: 0 })
-  const plate = useMemo(() => plateTexture('SPINDLE PRESSING Co. · No.7', '#3a2614', '#d9b56a', 1024, 96), [])
+  const plate = useMemo(() => plateTexture('SPINDLE PRESSING Co. · No.7', '#141a3f', '#f2a516', 1024, 96), [])
 
   const UP = 0.47
   const DOWN = 0.128
@@ -202,7 +204,7 @@ function Press() {
         </mesh>
         <group ref={needle} position={[0, 0, 0.008]} rotation-z={2.2}>
           <mesh position={[0, 0.014, 0]}>
-            <boxGeometry args={[0.0025, 0.03, 0.001]} />
+            <RBox args={[0.0025, 0.03, 0.001]} />
             <meshBasicMaterial color="#1a1208" />
           </mesh>
         </group>
@@ -234,7 +236,7 @@ function Press() {
       </mesh>
       {(p.phase === 'cooling' || p.phase === 'pressed') && (
         <group position={[0, 0.124, 0]}>
-          <RecordDisc rec={rec} tex={tex} />
+          <RecordDisc rec={rec} faces={tex} />
         </group>
       )}
       <group ref={steam}>
@@ -254,7 +256,7 @@ function PuckTray(props: { position: [number, number, number] }) {
   return (
     <group {...props}>
       <mesh position={[0, 0.012, 0]} castShadow receiveShadow>
-        <boxGeometry args={[0.26, 0.024, 0.2]} />
+        <RBox args={[0.26, 0.024, 0.2]} />
         <meshStandardMaterial color="#3a2a1d" roughness={0.7} />
       </mesh>
       {PRESETS.map((pr, i) => (
@@ -286,7 +288,7 @@ function BenchLamp(props: { position: [number, number, number] }) {
     <group {...props}>
       <mesh position={[0, 0.012, 0]} castShadow>
         <cylinderGeometry args={[0.07, 0.08, 0.024, 32]} />
-        <meshStandardMaterial color="#1f3b2f" metalness={0.4} roughness={0.4} />
+        <meshStandardMaterial color="#7a1c26" metalness={0.4} roughness={0.4} />
       </mesh>
       <mesh position={[0, 0.24, 0]} castShadow>
         <cylinderGeometry args={[0.008, 0.008, 0.46, 12]} />
@@ -295,7 +297,7 @@ function BenchLamp(props: { position: [number, number, number] }) {
       <group position={[0, 0.47, 0.06]} rotation-x={0.7}>
         <mesh castShadow>
           <coneGeometry args={[0.09, 0.13, 32, 1, true]} />
-          <meshStandardMaterial color="#1f3b2f" metalness={0.4} roughness={0.4} side={THREE.DoubleSide} />
+          <meshStandardMaterial color="#7a1c26" metalness={0.4} roughness={0.4} side={THREE.DoubleSide} />
         </mesh>
         <mesh position={[0, -0.04, 0]}>
           <sphereGeometry args={[0.03, 16, 12]} />

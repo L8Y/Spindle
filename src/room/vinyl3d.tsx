@@ -1,8 +1,11 @@
+import { RBox } from '../three/RBox'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
-import type { VinylRecord } from '../types'
-import { makeRecordTexture, type CoverImage } from '../three/recordTexture'
+import type { SideId, VinylRecord } from '../types'
+import { otherSide } from '../lib/sides'
+import { coverFontsReady } from '../lib/covers'
+import { grooveDirectionMap, makeRecordTexture, type CoverImage, type RecordFace } from '../three/recordTexture'
 import { RECORD_R } from '../three/geometry'
 import { useCover } from '../lib/useCover'
 import { sleeveCanvas } from './textures'
@@ -26,44 +29,61 @@ export async function loadImage(url: string): Promise<CoverImage | undefined> {
   }
 }
 
-const discCache = new Map<string, THREE.Texture>()
+const discCache = new Map<string, RecordFace>()
 const sleeveCache = new Map<string, THREE.Texture>()
-const keyOf = (r: VinylRecord, url?: string) => `${r.id}|${r.color}|${r.accent}|${r.finish}|${r.title}|${url ?? ''}`
+const keyOf = (r: VinylRecord, url?: string) => `${r.id}|${r.color}|${r.accent}|${r.finish}|${r.title}|${r.artist}|${url ?? ''}`
+const sideKey = (r: VinylRecord, side: SideId) =>
+  `${side}|${(r.sides?.[side] ?? []).map((t) => `${t.title}:${Math.round(t.duration)}`).join(',')}`
 
-/** the playing surface of a record, cover art on the label */
-export function useRecordTex(record?: VinylRecord) {
+/** both printed faces of a record: the side facing up, and the one underneath */
+export interface RecordFaces {
+  up?: RecordFace
+  down?: RecordFace
+}
+
+/** the playing surfaces of a record, the side that faces up first */
+export function useRecordTex(record?: VinylRecord, side: SideId = 'A'): RecordFaces {
   const url = useCover(record?.coverKey)
-  return useCanvasTex(record, url, discCache, makeRecordTexture)
+  return useFaces(record, url, side)
 }
 
 /** the printed sleeve */
 export function useSleeveTex(record?: VinylRecord) {
   const url = useCover(record?.coverKey)
-  return useCanvasTex(record, url, sleeveCache, sleeveCanvas)
+  return useCanvasTex(record, url, '', sleeveCache, sleeveCanvas)
 }
 
 /** for records that don't exist yet (on the press) */
-export function useDraftTex(record: VinylRecord | undefined, url?: string) {
-  return useCanvasTex(record, url, discCache, makeRecordTexture)
+export function useDraftTex(record: VinylRecord | undefined, url?: string): RecordFaces {
+  return useFaces(record, url, 'A')
 }
 
-function useCanvasTex(
+function useFaces(record: VinylRecord | undefined, url: string | undefined, side: SideId): RecordFaces {
+  const other = otherSide(side)
+  const up = useCanvasTex(record, url, record ? sideKey(record, side) : '', discCache, (r, img) => makeRecordTexture(r, side, img))
+  const down = useCanvasTex(record, url, record ? sideKey(record, other) : '', discCache, (r, img) => makeRecordTexture(r, other, img))
+  return useMemo(() => ({ up, down }), [up, down])
+}
+
+function useCanvasTex<T>(
   record: VinylRecord | undefined,
   url: string | undefined,
-  cache: Map<string, THREE.Texture>,
-  make: (r: VinylRecord, img?: CoverImage) => THREE.Texture,
+  extra: string,
+  cache: Map<string, T>,
+  make: (r: VinylRecord, img?: CoverImage) => T,
 ) {
-  const key = record ? keyOf(record, url) : ''
-  const [tex, setTex] = useState<THREE.Texture | undefined>(() => cache.get(key))
+  const key = record ? `${keyOf(record, url)}|${extra}` : ''
+  const [tex, setTex] = useState<T | undefined>(() => cache.get(key))
   useEffect(() => {
     if (!record) return setTex(undefined)
     const hit = cache.get(key)
     if (hit) return setTex(hit)
     let live = true
-    void (url ? loadImage(url) : Promise.resolve(undefined)).then((img) => {
+    void (url ? loadImage(url) : Promise.resolve(undefined)).then(async (img) => {
+      // the label's lettering needs its fonts before it's printed
+      await coverFontsReady().catch(() => undefined)
       if (!live) return
-      // an image that hasn't arrived yet (url still loading) is simply skipped
-      const t = make(record, img)
+      const t = cache.get(key) ?? make(record, img)
       cache.set(key, t)
       setTex(t)
     })
@@ -74,29 +94,83 @@ function useCanvasTex(
   return tex
 }
 
-/** a 12" record lying flat, centred on its own origin */
-export function RecordDisc({ rec, tex, dust = 0, glow }: { rec: VinylRecord; tex?: THREE.Texture; dust?: number; glow?: number }) {
+const THICK = 0.0019
+const BEAD = 0.0012
+
+/**
+ * A 12" record lying flat, centred on its own origin. The face up is `faces.up`; turn the
+ * record over (a new `side`) and it lifts, rolls over and settles with the other side up.
+ */
+export function RecordDisc({
+  rec,
+  faces,
+  side = 'A',
+  dust = 0,
+  glow,
+}: {
+  rec: VinylRecord
+  faces?: RecordFaces
+  side?: SideId
+  dust?: number
+  glow?: number
+}) {
   const see = rec.finish === 'translucent'
+  const flipRef = useRef<THREE.Group>(null)
+  const shown = useRef(side)
+  const flip = useRef(1)
+  // the faces this frame shows: during the roll, the old side is still on top until it turns past edge-on
+  useEffect(() => {
+    if (shown.current !== side) {
+      shown.current = side
+      flip.current = 0
+    }
+  }, [side])
+  useFrame((_, dt) => {
+    const f = flipRef.current
+    if (!f) return
+    if (flip.current < 1) flip.current = Math.min(1, flip.current + dt * 1.25)
+    const k = flip.current
+    const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2
+    // starts upside down (the old side up) and rolls to the new side up, lifting as it goes
+    f.rotation.x = Math.PI * (1 - e)
+    f.position.y = Math.sin(Math.PI * e) * 0.06
+  })
+  const dirs = useMemo(() => grooveDirectionMap(), [])
+  const face = (f: RecordFace | undefined, attach: string, flipped: boolean) => (
+    <meshPhysicalMaterial
+      // a new material when the art arrives: three only adds a map to the shader when it compiles
+      key={(f?.map.uuid ?? 'plain') + attach}
+      attach={attach}
+      map={f?.map}
+      roughnessMap={f?.rough}
+      color={f ? '#ffffff' : rec.color}
+      roughness={1}
+      metalness={0}
+      clearcoat={0.55}
+      clearcoatRoughness={0.22}
+      anisotropy={0.85}
+      anisotropyRotation={flipped ? Math.PI : 0}
+      anisotropyMap={dirs}
+      sheen={0.15}
+      sheenColor="#ffffff"
+      transparent={see}
+      opacity={0.9}
+      emissive={glow ? '#ff6a1a' : '#000000'}
+      emissiveIntensity={glow ?? 0}
+    />
+  )
   return (
-    <group>
+    <group ref={flipRef}>
       <mesh castShadow receiveShadow>
-        <cylinderGeometry args={[RECORD_R, RECORD_R, 0.0022, 128]} />
-        <meshStandardMaterial attach="material-0" color={rec.color} roughness={0.4} transparent={see} opacity={0.88} />
-        <meshPhysicalMaterial
-          // a new material when the art arrives: three only adds a map to the shader when it compiles
-          key={tex?.uuid ?? 'plain'}
-          attach="material-1"
-          map={tex}
-          color={tex ? '#ffffff' : rec.color}
-          roughness={0.32}
-          clearcoat={0.8}
-          clearcoatRoughness={0.18}
-          transparent={see}
-          opacity={0.9}
-          emissive={glow ? '#ff6a1a' : '#000000'}
-          emissiveIntensity={glow ?? 0}
-        />
-        <meshStandardMaterial attach="material-2" color={rec.color} />
+        <cylinderGeometry args={[RECORD_R - BEAD * 0.6, RECORD_R - BEAD * 0.6, THICK, 160]} />
+        <meshStandardMaterial attach="material-0" color={rec.color} roughness={0.3} transparent={see} opacity={0.88} />
+        {face(faces?.up, 'material-1', false)}
+        {face(faces?.down, 'material-2', true)}
+      </mesh>
+      {/* the rounded, slightly raised edge of a pressed record */}
+      <mesh rotation-x={Math.PI / 2} castShadow>
+        <torusGeometry args={[RECORD_R - BEAD, BEAD, 10, 160]} />
+        <meshPhysicalMaterial color={rec.color} roughness={0.25} clearcoat={0.7} clearcoatRoughness={0.15} transparent={see} opacity={0.9} />
       </mesh>
       {dust > 0.001 && <DustSpecks amount={dust} />}
     </group>
@@ -145,7 +219,7 @@ export function Sleeve({ rec, size = 0.315 }: { rec: VinylRecord; size?: number 
   const tex = useSleeveTex(rec)
   return (
     <mesh castShadow receiveShadow>
-      <boxGeometry args={[size, size, 0.006]} />
+      <RBox args={[size, size, 0.006]} />
       <meshStandardMaterial attach="material-0" color="#cdbd98" />
       <meshStandardMaterial attach="material-1" color="#cdbd98" />
       <meshStandardMaterial attach="material-2" color="#d9ccb0" />

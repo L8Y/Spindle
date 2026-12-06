@@ -1,5 +1,5 @@
 // Network first, falling back to cache, so Spindle opens offline once visited.
-const CACHE = 'spindle-v2'
+const CACHE = 'spindle-v3'
 self.addEventListener('install', () => self.skipWaiting())
 self.addEventListener('activate', (e) =>
   e.waitUntil(

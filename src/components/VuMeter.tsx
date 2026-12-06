@@ -43,7 +43,7 @@ export function VuMeter({ eng, label = 'VU' }: { eng: DeckEngine; label?: string
           <stop offset="1" stopColor="#e6cf9c" />
         </radialGradient>
       </defs>
-      <rect x="2" y="2" width="196" height="124" rx="10" fill="url(#vuface)" stroke="#3b2a1a" strokeWidth="3" />
+      <rect x="2" y="2" width="196" height="124" rx="10" fill="url(#vuface)" stroke="#d9a521" strokeWidth="3" />
       <path d="M 37 55 A 84 84 0 0 1 163 55" fill="none" stroke="#2b2118" strokeWidth="1" opacity="0.6" />
       <path d="M 141 43 A 84 84 0 0 1 163 55" fill="none" stroke="#a3261b" strokeWidth="5" />
       {ticks}
@@ -60,7 +60,7 @@ export function VuMeter({ eng, label = 'VU' }: { eng: DeckEngine; label?: string
         {label}
       </text>
       <line ref={needle} x1="100" y1="118" x2="100" y2="30" stroke="#1a120c" strokeWidth="1.6" strokeLinecap="round" transform="rotate(-48 100 118)" />
-      <rect x="70" y="112" width="60" height="14" rx="3" fill="#3b2a1a" />
+      <rect x="70" y="112" width="60" height="14" rx="3" fill="#7a1c26" />
       <circle cx="100" cy="118" r="5" fill="#1a120c" />
     </svg>
   )

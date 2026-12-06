@@ -2,12 +2,13 @@ import { useEffect } from "react";
 import { useSpindle } from "./store";
 import { deck, onAudioNotice } from "./audio/engine";
 import { useMediaSession } from "./audio/mediaSession";
-import { makeDemoCover, makeDemoTrack } from "./audio/demo";
+import { DEMO_SONGS, demoLength, makeDemoCover, makeDemoTrack } from "./audio/demo";
+import { allTracks } from "./lib/sides";
 import { blobUrl, deleteBlob, putBlob, uid } from "./lib/db";
 import { Room } from "./room/Room";
 import { RoomGuard } from "./components/NeedsWebGL";
 import { Hud } from "./hud/Hud";
-import type { VinylRecord } from "./types";
+import type { SideId, Track, VinylRecord } from "./types";
 
 function useDustAndDecks() {
   useEffect(() => {
@@ -25,11 +26,12 @@ function useDustAndDecks() {
         try {
           const id = uid();
           const [audio, cover] = await Promise.all([
-            makeDemoTrack(),
+            makeDemoTrack(0),
             makeDemoCover(),
           ]);
           await putBlob(`audio:${id}`, audio);
           await putBlob(`cover:${id}`, cover);
+          // the other two songs are made the first time the needle needs them
           const st = useSpindle.getState();
           if (st.seeded || st.records.length) return;
           st.addRecord({
@@ -39,9 +41,8 @@ function useDustAndDecks() {
             color: "#f59e0b",
             accent: "#7c2d12",
             finish: "marble",
-            audioKey: `audio:${id}`,
             coverKey: `cover:${id}`,
-            duration: 16 * 4 * (60 / 84),
+            sides: demoSides(id),
             dust: 0.45,
             pressedAt: Date.now(),
             plays: 0,
@@ -53,6 +54,13 @@ function useDustAndDecks() {
         }
       })();
     }
+
+    // a demo pressing from before records had two sides gets its Side B
+    for (const r of useSpindle.getState().records)
+      if (isDemo(r) && r.sides.B.length === 0)
+        useSpindle.getState().updateRecord(r.id, {
+          sides: { A: [...r.sides.A, ...demoSides(r.id).A.slice(r.sides.A.length)], B: demoSides(r.id).B },
+        });
 
     let nextGust = Date.now() + 25000 + Math.random() * 30000;
     const timer = setInterval(() => {
@@ -101,14 +109,22 @@ function useDustAndDecks() {
   }, []);
 }
 
-/** the record's sound, made again for the demo pressing if this browser lost it */
-async function soundFor(rec: VinylRecord): Promise<string | undefined> {
-  const u = await blobUrl(rec.audioKey);
+const isDemo = (r: VinylRecord) => !!r.demo || r.artist === "The Spindle House Band";
+
+/** the house band's record: two songs on Side A, one on Side B */
+function demoSides(id: string): Record<SideId, Track[]> {
+  const t = (i: number, key: string): Track => ({ id: `d${i}`, title: DEMO_SONGS[i].title, audioKey: key, duration: demoLength(i) });
+  return { A: [t(0, `audio:${id}`), t(1, `audio:${id}:a2`)], B: [t(2, `audio:${id}:b1`)] };
+}
+
+/** a song's sound, made again for the demo pressing if this browser lost it */
+async function soundFor(rec: VinylRecord, tr: Track): Promise<string | undefined> {
+  const u = await blobUrl(tr.audioKey);
   if (u) return u;
-  const isDemo = rec.demo || rec.artist === "The Spindle House Band";
-  if (!isDemo) return undefined;
-  await putBlob(rec.audioKey, await makeDemoTrack());
-  return blobUrl(rec.audioKey);
+  if (!isDemo(rec)) return undefined;
+  const i = Math.max(0, DEMO_SONGS.findIndex((s) => s.title === tr.title));
+  await putBlob(tr.audioKey, await makeDemoTrack(i));
+  return blobUrl(tr.audioKey);
 }
 
 /** every turntable keeps its record's sound loaded, so music plays on while you walk around */
@@ -123,20 +139,28 @@ function useDeckLoaders() {
         if (eng.recordId) eng.load(null);
         continue;
       }
-      if (eng.recordId === rec.id) continue;
+      const side = t.side ?? "A";
+      const key = `${rec.id}:${side}`;
+      if (eng.loadedKey === key) continue;
+      eng.loadedKey = key;
       eng.recordId = rec.id;
-      void soundFor(rec).then((u) => {
-        if (
-          useSpindle.getState().turntables.find((x) => x.id === t.id)
-            ?.recordId !== rec.id
-        )
-          return;
-        eng.load(rec.id, u);
-        if (!u)
+      const tracks = rec.sides[side];
+      void Promise.all(tracks.map((tr) => soundFor(rec, tr))).then((urls) => {
+        const now = useSpindle.getState().turntables.find((x) => x.id === t.id);
+        if (now?.recordId !== rec.id || (now.side ?? "A") !== side) return;
+        eng.load(
+          rec.id,
+          key,
+          tracks.map((tr, i) => ({ title: tr.title, duration: tr.duration, url: urls[i] })),
+        );
+        const missing = tracks.filter((_, i) => !urls[i]);
+        if (missing.length)
           useSpindle
             .getState()
             .toast(
-              `The sound for “${rec.title}” isn’t saved in this browser any more. Press the song again to hear it.`,
+              missing.length === tracks.length
+                ? `The sound for Side ${side} of “${rec.title}” isn’t saved in this browser any more. Press the songs again to hear them.`
+                : `“${missing[0].title}” isn’t saved in this browser any more, so the needle will ride over it quietly.`,
             );
       });
     }
@@ -152,7 +176,7 @@ function useBlobCleanup() {
         const left = new Set(s.records.map((r) => r.id));
         for (const r of prev.records)
           if (!left.has(r.id)) {
-            void deleteBlob(r.audioKey);
+            for (const tr of allTracks(r)) void deleteBlob(tr.audioKey);
             if (r.coverKey) void deleteBlob(r.coverKey);
           }
       }),

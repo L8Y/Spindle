@@ -1,3 +1,4 @@
+import { recordLength, sidesSummary } from '../lib/sides'
 import { useState } from "react";
 import { useSpindle } from "../store";
 import { useRoom } from "../room/roomStore";
@@ -92,7 +93,7 @@ function WallRow({ rec }: { rec: VinylRecord }) {
         <span className="row-text">
           <b>{rec.title}</b>
           <small>
-            {rec.artist} · {fmt(rec.duration)} · {where}
+            {rec.artist} · {sidesSummary(rec)} · {fmt(recordLength(rec))} · {where}
           </small>
         </span>
         <span className="row-act">

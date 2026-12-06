@@ -94,9 +94,9 @@ function Brand() {
   return (
     <div className="plaque brand">
       <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden>
-        <circle cx="16" cy="16" r="15" fill="#111" stroke="#7a4f1d" strokeWidth="1.5" />
+        <circle cx="16" cy="16" r="15" fill="#111" stroke="#f2a516" strokeWidth="1.5" />
         <circle cx="16" cy="16" r="10" fill="none" stroke="#333" />
-        <circle cx="16" cy="16" r="5" fill="#e08a2c" />
+        <circle cx="16" cy="16" r="5" fill="#ef6a52" />
         <circle cx="16" cy="16" r="1.2" fill="#111" />
       </svg>
       <span className="brand-name">

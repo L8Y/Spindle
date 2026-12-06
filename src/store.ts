@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
-import type { Turntable, TurntableBody, VinylRecord } from './types'
+import type { SideId, Turntable, TurntableBody, VinylRecord } from './types'
+import { otherSide, upgradeRecord } from './lib/sides'
 import { uid } from './lib/db'
 import { storage } from './lib/storage'
 
@@ -26,6 +27,8 @@ interface SpindleState {
   placeRecord: (turntableId: string, recordId: string) => void
   liftRecord: (turntableId: string) => void
   setLid: (turntableId: string, open: boolean) => void
+  /** turn the record on a platter over */
+  flipRecord: (turntableId: string) => SideId | null
 
   /** the record in your hands, if any */
   carrying: string | null
@@ -46,7 +49,7 @@ interface SpindleState {
 
 export const MAX_TURNTABLES = 4
 
-const firstDeck: Turntable = { id: 'deck-1', name: 'Living room', body: 'walnut', recordId: null, lidOpen: false }
+const firstDeck: Turntable = { id: 'deck-1', name: 'Living room', body: 'walnut', recordId: null, side: 'A', lidOpen: false }
 
 export const clamp01 = (n: number) => Math.max(0, Math.min(1, n))
 
@@ -82,7 +85,7 @@ export const useSpindle = create<SpindleState>()(
       addTurntable: (name, body) => {
         if (get().turntables.length >= MAX_TURNTABLES) return get().activeTurntableId
         const id = 'deck-' + uid()
-        set((s) => ({ turntables: [...s.turntables, { id, name, body, recordId: null, lidOpen: false }], activeTurntableId: id }))
+        set((s) => ({ turntables: [...s.turntables, { id, name, body, recordId: null, side: 'A', lidOpen: false }], activeTurntableId: id }))
         return id
       },
       removeTurntable: (id) =>
@@ -95,7 +98,7 @@ export const useSpindle = create<SpindleState>()(
       placeRecord: (turntableId, recordId) =>
         set((s) => ({
           turntables: s.turntables.map((t) => {
-            if (t.id === turntableId) return { ...t, recordId, lidOpen: true }
+            if (t.id === turntableId) return { ...t, recordId, side: 'A', lidOpen: true }
             if (t.recordId === recordId) return { ...t, recordId: null }
             return t
           }),
@@ -104,6 +107,13 @@ export const useSpindle = create<SpindleState>()(
         set((s) => ({ turntables: s.turntables.map((t) => (t.id === turntableId ? { ...t, recordId: null } : t)) })),
       setLid: (turntableId, open) =>
         set((s) => ({ turntables: s.turntables.map((t) => (t.id === turntableId ? { ...t, lidOpen: open } : t)) })),
+      flipRecord: (turntableId) => {
+        const t = get().turntables.find((x) => x.id === turntableId)
+        if (!t?.recordId) return null
+        const side = otherSide(t.side ?? 'A')
+        set((s) => ({ turntables: s.turntables.map((x) => (x.id === turntableId ? { ...x, side } : x)) }))
+        return side
+      },
 
       pickUp: (recordId) =>
         set((s) => ({
@@ -121,7 +131,7 @@ export const useSpindle = create<SpindleState>()(
         set((st) => ({
           carrying: null,
           activeTurntableId: turntableId,
-          turntables: st.turntables.map((x) => (x.id === turntableId ? { ...x, recordId: rec } : x)),
+          turntables: st.turntables.map((x) => (x.id === turntableId ? { ...x, recordId: rec, side: 'A' } : x)),
         }))
         return null
       },
@@ -160,17 +170,24 @@ export const useSpindle = create<SpindleState>()(
         seeded: s.seeded,
         carrying: s.carrying,
       }),
-      version: 3,
+      version: 4,
       // round 2 kept a record "on the desk" beside a deck; now it is simply in your hands.
       // v3: a first visit whose demo pressing never got saved should get one now.
+      // v4: records have a Side A and a Side B; an older record's one song becomes Side A.
+      // whatever version it was saved at, every record comes back with both sides
+      merge: (saved, cur) => {
+        const p = (saved ?? {}) as Partial<SpindleState>
+        return { ...cur, ...p, records: (p.records ?? cur.records).map(upgradeRecord) }
+      },
       migrate: (old) => {
         const o = (old ?? {}) as { turntables?: Turntable[]; carrying?: string | null; records?: unknown[]; seeded?: boolean }
         const held = o.turntables?.find((t) => t.heldRecordId)?.heldRecordId ?? null
         return {
           ...o,
+          records: ((o.records ?? []) as VinylRecord[]).map(upgradeRecord),
           seeded: o.records?.length ? o.seeded : false,
           carrying: o.carrying ?? held,
-          turntables: (o.turntables ?? [firstDeck]).slice(0, MAX_TURNTABLES).map((t) => ({ ...t, heldRecordId: null })),
+          turntables: (o.turntables ?? [firstDeck]).slice(0, MAX_TURNTABLES).map((t) => ({ ...t, heldRecordId: null, side: t.side ?? 'A' })),
         } as unknown as SpindleState
       },
     },

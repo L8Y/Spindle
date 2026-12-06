@@ -6,6 +6,14 @@ import {
   overGrooves,
   progressForAngle,
 } from '../three/geometry'
+import { sideTimeline, trackAt } from '../lib/sides'
+
+/** one song of the side that's up, ready to play */
+export interface SideTrack {
+  title: string
+  url?: string
+  duration: number
+}
 
 let ctx: AudioContext | null = null
 let crackleBuffers: { hiss: AudioBuffer; pops: AudioBuffer } | null = null
@@ -78,7 +86,19 @@ type Listener = () => void
 export class DeckEngine {
   readonly audio = new Audio()
   recordId: string | null = null
+  /** record and side the sound is loaded for, like "abc:A" */
+  loadedKey = ''
+  /** the songs on the side that's up */
+  tracks: SideTrack[] = []
+  private starts: number[] = []
+  /** length of the whole side, bands included */
   duration = 0
+  /** where the needle is on the side, in seconds */
+  sideTime = 0
+  /** the song in the audio element, or -1 */
+  private loadedTrack = -1
+  /** a seek to make once the song's sound is ready */
+  private pendingSeek: number | null = null
   motorOn = false
   /** 0..1 of target speed, ramps like a real platter */
   platter = 0
@@ -93,7 +113,6 @@ export class DeckEngine {
   /** spin of the platter, radians, for the 3D view */
   spin = 0
   private pendingDrop: number | null = null
-  private lastProgress = 0
   private listeners = new Set<Listener>()
   private wired = false
   private primed = false
@@ -112,10 +131,26 @@ export class DeckEngine {
   constructor() {
     this.audio.preload = 'auto'
     this.audio.addEventListener('loadedmetadata', () => {
-      this.duration = this.audio.duration || 0
+      // the real length beats what was saved at the press
+      const i = this.loadedTrack
+      const real = this.audio.duration
+      if (i >= 0 && this.tracks[i] && Number.isFinite(real) && real > 0 && Math.abs(real - this.tracks[i].duration) > 0.05) {
+        this.tracks[i] = { ...this.tracks[i], duration: real }
+        this.relayout()
+      }
+      if (this.pendingSeek !== null) {
+        this.audio.currentTime = Math.min(Math.max(0, (this.audio.duration || 0) - 0.05), this.pendingSeek)
+        this.pendingSeek = null
+      }
       this.emit()
     })
-    this.audio.addEventListener('ended', () => this.finish())
+    // a song ran out: the needle rides the quiet band into the next one, or into the run-out
+    this.audio.addEventListener('ended', () => {
+      const i = this.loadedTrack
+      if (i < 0) return
+      this.sideTime = this.starts[i] + (this.tracks[i]?.duration ?? 0) + 0.001
+      if (this.sideTime >= this.duration - 0.01) this.finish()
+    })
     // paused by the phone itself (a call, headphones pulled out, another app's music): lift the
     // needle instead of fighting to keep playing
     this.audio.addEventListener('pause', () => {
@@ -202,27 +237,58 @@ export class DeckEngine {
     )
   }
 
-  load(recordId: string | null, url?: string) {
+  private relayout() {
+    const { starts, total } = sideTimeline(this.tracks)
+    this.starts = starts
+    this.duration = total
+  }
+
+  /** put a side's songs on this deck: the record's id and side make the key */
+  load(recordId: string | null, key = '', tracks: SideTrack[] = []) {
     // Start may be pressed the moment a record lands, before its sound has loaded: keep that wish
-    const wanted = !!recordId && !!url && this.recordId === recordId && (this.motorOn || this.pendingDrop !== null)
+    const wanted = !!recordId && this.recordId === recordId && tracks.length > 0 && (this.motorOn || this.pendingDrop !== null)
     this.hardStop()
     this.primed = false
     this.recordId = recordId
-    this.duration = 0
-    this.lastProgress = 0
-    if (recordId && url) {
-      this.audio.src = url
-      this.audio.load()
-    } else {
-      this.audio.removeAttribute('src')
-    }
+    this.loadedKey = recordId ? key : ''
+    this.tracks = recordId ? tracks.map((t) => ({ ...t })) : []
+    this.relayout()
+    this.sideTime = 0
+    this.loadedTrack = -1
+    this.pendingSeek = null
+    // the first song goes in straight away, so a tap can unlock the sound before the needle lands
+    if (!this.cueTrack(0, 0)) this.audio.removeAttribute('src')
     if (wanted) this.start()
     this.emit()
   }
 
+  /** load song i into the audio element and set it to `at` seconds in; false when it has no sound */
+  private cueTrack(i: number, at: number) {
+    const tr = this.tracks[i]
+    if (!tr?.url) return false
+    if (this.loadedTrack !== i) {
+      this.loadedTrack = i
+      this.primed = false
+      if (!this.audio.paused) this.ownPause = true
+      this.audio.src = tr.url
+      this.pendingSeek = at
+      this.audio.load()
+    } else if (this.audio.readyState >= 1) {
+      this.audio.currentTime = Math.min(Math.max(0, (this.audio.duration || tr.duration) - 0.05), at)
+    } else this.pendingSeek = at
+    return true
+  }
+
+  /** the song under the needle, and how far into it */
+  get current() {
+    if (!this.tracks.length) return null
+    const at = trackAt(this.tracks, this.sideTime)
+    return { ...at, track: this.tracks[at.index], count: this.tracks.length }
+  }
+
   get progress() {
-    if (!this.duration) return this.lastProgress
-    return Math.min(1, this.audio.currentTime / this.duration)
+    if (!this.duration) return 0
+    return Math.min(1, this.sideTime / this.duration)
   }
   get playing() {
     return this.needleDown && this.platter > 0.08 && !this.audio.paused
@@ -325,7 +391,6 @@ export class DeckEngine {
   }
 
   private lift() {
-    if (this.needleDown) this.lastProgress = this.progress
     this.needleDown = false
     this.pendingDrop = null
     this.audio.pause()
@@ -334,7 +399,7 @@ export class DeckEngine {
   private finish() {
     const id = this.recordId
     this.lift()
-    this.lastProgress = 0
+    this.sideTime = 0
     this.armTarget = ARM_REST
     this.motorOn = false
     this.emit()
@@ -376,11 +441,26 @@ export class DeckEngine {
 
     if (this.needleDown) {
       this.armLift = Math.max(0, this.armLift - dt * 4)
-      if (eff > 0.08) {
-        this.audio.preservesPitch = this.platter > 0.995
-        this.audio.playbackRate = Math.max(0.0625, eff)
-        if (this.audio.paused && !this.blockedTold) this.play()
+      const at = this.tracks.length ? trackAt(this.tracks, this.sideTime) : null
+      if (eff > 0.08 && at) {
         if (this.recordId) this.onNeedleTime?.(this.recordId, dt)
+        if (at.inBand || !this.tracks[at.index].url) {
+          // the quiet band between songs (or a song whose sound is missing): only the surface sings
+          if (!this.audio.paused) {
+            this.ownPause = true
+            this.audio.pause()
+          }
+          this.sideTime += dt * eff
+          if (this.sideTime >= this.duration) this.finish()
+        } else {
+          if (this.loadedTrack !== at.index) this.cueTrack(at.index, at.into)
+          this.audio.preservesPitch = this.platter > 0.995
+          this.audio.playbackRate = Math.max(0.0625, eff)
+          if (this.audio.paused && !this.blockedTold && !this.audio.ended) this.play()
+          // the song's own clock moves the needle while it plays
+          if (!this.audio.paused && !this.audio.seeking && this.pendingSeek === null)
+            this.sideTime = this.starts[at.index] + this.audio.currentTime
+        }
       } else if (!this.audio.paused) {
         this.ownPause = true
         this.audio.pause()
@@ -397,7 +477,9 @@ export class DeckEngine {
           const p = this.pendingDrop
           this.pendingDrop = null
           this.needleDown = true
-          if (this.duration) this.audio.currentTime = Math.min(this.duration - 0.05, p * this.duration)
+          this.sideTime = p * this.duration
+          const at = this.tracks.length ? trackAt(this.tracks, this.sideTime) : null
+          if (at && !at.inBand) this.cueTrack(at.index, at.into)
           this.thump()
           this.emit()
         }

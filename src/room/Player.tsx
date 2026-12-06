@@ -1,3 +1,4 @@
+import { RBox } from '../three/RBox'
 import { useFrame } from '@react-three/fiber'
 import { RoundedBox } from '@react-three/drei'
 import { useEffect, useRef } from 'react'
@@ -212,7 +213,7 @@ export function Player() {
             <meshStandardMaterial color={cord} roughness={0.85} />
           </mesh>
           <mesh position={[0, -0.86, -0.05]} castShadow>
-            <boxGeometry args={[0.11, 0.07, 0.25]} />
+            <RBox args={[0.11, 0.07, 0.25]} />
             <meshStandardMaterial color="#1d140e" roughness={0.5} />
           </mesh>
         </group>
@@ -311,7 +312,7 @@ export function CarriedRecord() {
         <Sleeve rec={rec} />
       </group>
       <group position={[0, 0.085, 0.006]} rotation-x={Math.PI / 2}>
-        <RecordDisc rec={rec} tex={tex} />
+        <RecordDisc rec={rec} faces={tex} />
       </group>
     </group>
   )

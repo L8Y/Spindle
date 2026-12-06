@@ -19,13 +19,13 @@ describe('pressing Start before the sound has loaded', () => {
     const eng = quietDeck('early-start')
     eng.recordId = 'rec-1'
     eng.start()
-    eng.load('rec-1', 'blob:sound')
+    eng.load('rec-1', 'rec-1:A', [{ title: 'One', duration: 10, url: 'blob:sound' }])
     expect(eng.motorOn).toBe(true)
   })
   it('does not start a deck nobody started', () => {
     const eng = quietDeck('no-start')
     eng.recordId = 'rec-2'
-    eng.load('rec-2', 'blob:sound')
+    eng.load('rec-2', 'rec-2:A', [{ title: 'One', duration: 10, url: 'blob:sound' }])
     expect(eng.motorOn).toBe(false)
   })
 })

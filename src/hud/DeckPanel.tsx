@@ -7,6 +7,7 @@ import { deck } from '../audio/engine'
 import { overGrooves } from '../three/geometry'
 import { VuMeter } from '../components/VuMeter'
 import { fmt } from '../room/presets'
+import { otherSide, recordLength, sideLength, sidesSummary } from '../lib/sides'
 import type { TurntableBody, VinylRecord } from '../types'
 import { DustMeter } from './DustMeter'
 
@@ -58,14 +59,20 @@ function DeckControls({ index }: { index: number }) {
   if (!t) return null
   const eng = deck(t.id)
 
-  const total = eng.duration || rec?.duration || 0
+  const side = t.side ?? 'A'
+  const sideTracks = rec ? rec.sides[side] : []
+  const total = eng.duration || sideLength(sideTracks)
   const elapsed = eng.progress * total
+  const cur = rec ? eng.current : null
+  const flipTo = otherSide(side)
+  const canFlip = !!rec && rec.sides[flipTo].length > 0
 
   let hint = ''
   if (!rec && !carried) hint = 'Bring a record from the wall first. Tap one and it comes to your hands.'
   else if (!rec && !t.lidOpen) hint = 'Open the lid: tap the clear cover, or the button below.'
   else if (!rec && carried) hint = 'Drag the record from its sleeve onto the platter, or press Put it on the platter.'
   else if (eng.dragging) hint = overGrooves(eng.armAngle) ? 'Let go to drop the needle here.' : 'Move over the grooves to drop the needle.'
+  else if (!sideTracks.length) hint = `Side ${side} has no music. Flip the record over.`
   else if (!eng.motorOn) hint = 'Press Start, here or on the front of the deck. The arm drops in by itself, or carry it there by hand.'
   else if (eng.playing) hint = 'Speed it up with 2× or 3×. To move through the song, lift the arm and set it down by hand.'
 
@@ -100,6 +107,14 @@ function DeckControls({ index }: { index: number }) {
     st.toast(`“${which.title}” is back on the wall.`)
   }
 
+  /** lift the arm, turn the record over and set it back down: the other side faces up */
+  function flip() {
+    if (!rec) return
+    eng.hardStop()
+    const to = useSpindle.getState().flipRecord(t.id)
+    if (to) useSpindle.getState().toast(`Side ${to} of “${rec.title}” is up. Press Start to play it.`)
+  }
+
   const press = (id: string) => pressDeckButton(t.id, id, !!rec, (text) => useSpindle.getState().toast(text))
 
   return (
@@ -116,8 +131,13 @@ function DeckControls({ index }: { index: number }) {
       <div className="now">
         <VuMeter eng={eng} label={eng.motorOn ? `VU · ${eng.speed}×` : 'VU'} />
         <div className="now-text">
-          <small>{rec ? (eng.playing ? 'Playing' : 'On the platter') : 'Empty platter'}</small>
-          <b>{rec ? rec.title : carried ? `“${carried.title}” in your hands` : 'Nothing yet'}</b>
+          <small>
+            {rec
+              ? `${eng.playing ? 'Playing' : 'On the platter'} · Side ${side}${cur && cur.count > 1 ? ` · ${side}${cur.index + 1} of ${cur.count}` : ''}`
+              : 'Empty platter'}
+          </small>
+          <b>{rec ? (cur && (eng.needleDown || eng.motorOn) ? cur.track.title : rec.title) : carried ? `“${carried.title}” in your hands` : 'Nothing yet'}</b>
+          {rec && cur && (eng.needleDown || eng.motorOn) && cur.track.title !== rec.title && <span className="now-album">from {rec.title}</span>}
           {rec && (
             <span className="time">
               {fmt(elapsed)} / {fmt(total)}
@@ -150,6 +170,15 @@ function DeckControls({ index }: { index: number }) {
           ))}
         </span>
       </div>
+
+      {rec && (
+        <div className="side-row">
+          <SideTracks tracks={sideTracks} side={side} at={cur && eng.needleDown ? cur.index : -1} />
+          <button className="btn flip" disabled={!canFlip} onClick={flip} title={canFlip ? undefined : `Side ${flipTo} is blank`}>
+            Flip to Side {flipTo}
+          </button>
+        </div>
+      )}
 
       <div className="actions grid2">
         <button className="btn" onClick={() => useSpindle.getState().setLid(t.id, !t.lidOpen)}>
@@ -237,7 +266,7 @@ function PickRow({ rec, onPick }: { rec: VinylRecord; onPick: () => void }) {
       <span className="row-text">
         <b>{rec.title}</b>
         <small>
-          {rec.artist} · {fmt(rec.duration)}
+          {rec.artist} · {sidesSummary(rec)} · {fmt(recordLength(rec))}
         </small>
       </span>
       <span className="row-act">
@@ -252,6 +281,25 @@ function PickRow({ rec, onPick }: { rec: VinylRecord; onPick: () => void }) {
         </button>
       </span>
     </li>
+  )
+}
+
+/** the songs on the side facing up, with the one under the needle lit */
+function SideTracks({ tracks, side, at }: { tracks: { id: string; title: string; duration: number }[]; side: string; at: number }) {
+  if (!tracks.length) return <p className="note side-empty">Side {side} is blank.</p>
+  return (
+    <ol className="side-tracks" aria-label={`Side ${side}`}>
+      {tracks.map((tr, i) => (
+        <li key={tr.id} className={i === at ? 'on' : ''}>
+          <span className="track-no">
+            {side}
+            {i + 1}
+          </span>
+          <span className="track-title">{tr.title}</span>
+          <span className="track-time">{fmt(tr.duration)}</span>
+        </li>
+      ))}
+    </ol>
   )
 }
 

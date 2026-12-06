@@ -20,11 +20,20 @@ function encodeWav(buf: AudioBuffer) {
   return new Blob([out], { type: 'audio/wav' })
 }
 
-export async function makeDemoTrack(): Promise<Blob> {
+/** the house band's three songs: Side A has the first two, Side B the third */
+export const DEMO_SONGS = [
+  { title: 'First Light', bpm: 84, bars: 16, chords: [[57, 60, 64, 67], [53, 57, 60, 64], [48, 52, 55, 59], [55, 59, 62, 65]] },
+  { title: 'Monsoon Window', bpm: 74, bars: 12, chords: [[50, 53, 57, 60], [55, 58, 62, 65], [46, 50, 53, 57], [57, 61, 64, 67]] },
+  { title: 'Night Market', bpm: 96, bars: 16, chords: [[48, 52, 55, 59], [57, 60, 64, 67], [50, 53, 57, 60], [55, 59, 62, 65]] },
+]
+export const demoLength = (i: number) => DEMO_SONGS[i].bars * 4 * (60 / DEMO_SONGS[i].bpm)
+
+export async function makeDemoTrack(variant = 0): Promise<Blob> {
+  const song = DEMO_SONGS[variant] ?? DEMO_SONGS[0]
   const sr = 22050
-  const bpm = 84
+  const bpm = song.bpm
   const beat = 60 / bpm
-  const bars = 16
+  const bars = song.bars
   const dur = bars * 4 * beat
   const c = new OfflineAudioContext(2, Math.ceil(sr * dur), sr)
   const master = c.createGain()
@@ -34,12 +43,7 @@ export async function makeDemoTrack(): Promise<Blob> {
   lp.frequency.value = 5200
   master.connect(lp).connect(c.destination)
 
-  const chords = [
-    [57, 60, 64, 67], // Am7
-    [53, 57, 60, 64], // Fmaj7
-    [48, 52, 55, 59], // Cmaj7
-    [55, 59, 62, 65], // G7
-  ]
+  const chords = song.chords
   const hz = (m: number) => 440 * 2 ** ((m - 69) / 12)
 
   for (let bar = 0; bar < bars; bar++) {

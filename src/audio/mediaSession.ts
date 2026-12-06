@@ -88,12 +88,17 @@ export function useMediaSession() {
         }
         return
       }
-      const { eng, rec } = cur
-      const key = `${rec.id}|${rec.title}|${rec.artist}|${rec.coverKey}|${rec.color}`
+      const { eng, rec, id: cur_id } = cur
+      // the song under the needle is the title; the record and its side are the album
+      const now = eng.current
+      const side = useSpindle.getState().turntables.find((x) => x.id === cur_id)?.side ?? 'A'
+      const song = now && now.track.title !== rec.title ? now.track.title : rec.title
+      const key = `${rec.id}|${rec.title}|${rec.artist}|${rec.coverKey}|${rec.color}|${song}|${side}`
       if (key !== shownRec) {
         shownRec = key
         const mine = ++token
-        const base = { title: rec.title, artist: rec.artist || 'Unknown artist', album: 'Spindle' }
+        const album = rec.sides.B.length ? `${rec.title} · Side ${side}` : rec.title
+        const base = { title: song, artist: rec.artist || 'Unknown artist', album }
         ms.metadata = new MediaMetadata(base)
         void artworkFor(rec).then((src) => {
           if (mine !== token || !src || src === shownArt) return

@@ -5,7 +5,8 @@ import { act, render, screen } from '@testing-library/react'
 
 // the 3D room needs WebGL, which jsdom doesn't have
 vi.mock('../room/Room', () => ({ Room: () => <div data-testid="room" />, hudLayout: { right: 0, bottom: 0 } }))
-vi.mock('../audio/demo', () => ({
+vi.mock('../audio/demo', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../audio/demo')>()),
   makeDemoTrack: async () => new Blob(['x'], { type: 'audio/wav' }),
   makeDemoCover: async () => new Blob(['x'], { type: 'image/jpeg' }),
 }))
@@ -67,7 +68,8 @@ describe('Spindle', () => {
 
     // walk to the pressing table
     await act(async () => useRoom.getState().setMode('press'))
-    expect(screen.getByText('Drop a song here')).toBeTruthy()
+    expect(screen.getByText('Add songs to Side A')).toBeTruthy()
+    expect(screen.getByText('Add songs to Side B')).toBeTruthy()
     expect(screen.getByTestId('audio-input')).toBeTruthy()
 
     // the wall lists the demo record; bring it to your hands
@@ -86,6 +88,13 @@ describe('Spindle', () => {
     await act(async () => void useSpindle.getState().putOnPlatter('deck-1'))
     expect(useSpindle.getState().turntables[0].recordId).toBe(recId)
     expect(useSpindle.getState().carrying).toBeNull()
+
+    // the demo record has two sides: flip it over and back
+    expect(useSpindle.getState().records[0].sides.B.length).toBe(1)
+    await act(async () => screen.getByText('Flip to Side B').click())
+    expect(useSpindle.getState().turntables[0].side).toBe('B')
+    await act(async () => screen.getByText('Flip to Side A').click())
+    expect(useSpindle.getState().turntables[0].side).toBe('A')
 
     // lift it back off and add a second turntable
     await act(async () => screen.getByText('Lift the record off').click())

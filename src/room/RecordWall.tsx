@@ -1,3 +1,4 @@
+import { RBox } from '../three/RBox'
 import { useFrame } from '@react-three/fiber'
 import { useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
@@ -35,22 +36,22 @@ export function bringToMe(rec: VinylRecord) {
 export function RecordWall() {
   const wall = useWallRecords()
   const shown = wall.slice(0, WALL_CAPACITY)
-  const plaque = useMemo(() => plateTexture('THE  WALL', '#3a2614', '#d9b56a', 512, 96), [])
+  const plaque = useMemo(() => plateTexture('THE  WALL', '#141a3f', '#f2a516', 512, 96), [])
   const x0 = WALL.x0 - 0.2
   const x1 = -WALL.x0 + 0.2
   const w = x1 - x0
   return (
     <group>
-      {/* walnut backing panel */}
+      {/* painted oxblood backing board */}
       <mesh position={[0, 1.24, WALL.z + 0.04]} receiveShadow>
-        <boxGeometry args={[w + 0.12, 1.86, 0.024]} />
-        <meshStandardMaterial color="#3d2414" roughness={0.6} />
+        <RBox args={[w + 0.12, 1.86, 0.024]} />
+        <meshStandardMaterial color="#3f0f17" roughness={0.5} />
       </mesh>
-      {/* brass trim top and bottom */}
+      {/* saffron trim top and bottom */}
       {[0.31, 2.17].map((y) => (
         <mesh key={y} position={[0, y, WALL.z + 0.056]}>
-          <boxGeometry args={[w + 0.12, 0.018, 0.008]} />
-          <meshStandardMaterial color="#c9a259" metalness={0.85} roughness={0.3} />
+          <RBox args={[w + 0.12, 0.03, 0.016]} />
+          <meshStandardMaterial color="#e0a21c" metalness={0.35} roughness={0.35} />
         </mesh>
       ))}
       <mesh position={[0, 2.3, WALL.z + 0.06]}>
@@ -70,12 +71,12 @@ export function RecordWall() {
         <group key={y}>
           {/* ledge and its lip */}
           <mesh position={[0, y - 0.012, WALL.z + 0.09]} castShadow receiveShadow>
-            <boxGeometry args={[w, 0.024, 0.12]} />
-            <meshStandardMaterial color="#6b3f22" roughness={0.55} />
+            <RBox args={[w, 0.024, 0.12]} />
+            <meshStandardMaterial color="#0d5f5c" roughness={0.45} />
           </mesh>
           <mesh position={[0, y + 0.014, WALL.z + 0.144]} castShadow>
-            <boxGeometry args={[w, 0.03, 0.012]} />
-            <meshStandardMaterial color="#6b3f22" roughness={0.55} />
+            <RBox args={[w, 0.03, 0.012]} />
+            <meshStandardMaterial color="#e0a21c" metalness={0.3} roughness={0.4} />
           </mesh>
         </group>
       ))}

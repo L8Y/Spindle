@@ -1,3 +1,4 @@
+import { RBox } from '../three/RBox'
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import { RoundedBox } from '@react-three/drei'
 import { useEffect, useMemo, useRef } from 'react'
@@ -20,7 +21,7 @@ export function CleanStation({ onUse, setBusy }: { onUse: () => void; setBusy: (
   const here = mode === 'clean'
   const rec = useSpindle((s) => s.records.find((r) => r.id === s.carrying))
   const tex = useRecordTex(rec)
-  const sign = useMemo(() => plateTexture('CLEANING', '#f1e6cc', '#1f3b2f', 512, 112, 'serif'), [])
+  const sign = useMemo(() => plateTexture('CLEANING', '#ffc94a', '#0d5f5c', 512, 112, 'serif'), [])
   const root = useRef<THREE.Group>(null)
   const platter = useRef<THREE.Group>(null)
   const brush = useRef<THREE.Group>(null)
@@ -122,7 +123,7 @@ export function CleanStation({ onUse, setBusy }: { onUse: () => void; setBusy: (
         </RoundedBox>
         <mesh position={[0, DECK_TOP * 0.55, 0.191]}>
           <planeGeometry args={[0.3, 0.03]} />
-          <meshStandardMaterial color="#1f3b2f" roughness={0.5} />
+          <meshStandardMaterial color="#0d5f5c" roughness={0.5} />
         </mesh>
         <group ref={platter}>
           <mesh position={[0, DECK_TOP + 0.005, 0]} castShadow>
@@ -131,7 +132,7 @@ export function CleanStation({ onUse, setBusy }: { onUse: () => void; setBusy: (
           </mesh>
           {here && rec && (
             <group position={[0, REC_Y, 0]}>
-              <RecordDisc rec={rec} tex={tex} dust={rec.dust} />
+              <RecordDisc rec={rec} faces={tex} dust={rec.dust} />
             </group>
           )}
         </group>
@@ -146,23 +147,23 @@ export function CleanStation({ onUse, setBusy }: { onUse: () => void; setBusy: (
             <meshStandardMaterial color="#8fd0ff" transparent opacity={0.6} roughness={0.1} />
           </mesh>
           <mesh position={[0, 0.16, 0]} castShadow>
-            <boxGeometry args={[0.03, 0.04, 0.05]} />
+            <RBox args={[0.03, 0.04, 0.05]} />
             <meshStandardMaterial color="#f1e6cc" roughness={0.5} />
           </mesh>
         </group>
         {/* folded cloth */}
         <mesh position={[0.27, 0.006, -0.12]} rotation-y={0.3} castShadow>
-          <boxGeometry args={[0.12, 0.012, 0.1]} />
+          <RBox args={[0.12, 0.012, 0.1]} />
           <meshStandardMaterial color="#8e2a1d" roughness={1} />
         </mesh>
         {/* the brush: velvet pad with a walnut handle */}
         <group ref={brush} position={rest.toArray()}>
           <mesh castShadow>
-            <boxGeometry args={[0.1, 0.014, 0.024]} />
+            <RBox args={[0.1, 0.014, 0.024]} />
             <meshStandardMaterial color="#6b3f22" roughness={0.5} />
           </mesh>
           <mesh position={[0, -0.01, 0]}>
-            <boxGeometry args={[0.096, 0.008, 0.02]} />
+            <RBox args={[0.096, 0.008, 0.02]} />
             <meshStandardMaterial color="#5b2a86" roughness={1} />
           </mesh>
           <mesh position={[0, 0.03, 0.01]} rotation-x={0.45} castShadow>

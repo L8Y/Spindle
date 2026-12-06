@@ -1,3 +1,5 @@
+import { RBox } from '../three/RBox'
+import { useSpindle } from '../store'
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import { RoundedBox } from '@react-three/drei'
 import { useEffect, useMemo, useRef } from 'react'
@@ -13,7 +15,7 @@ export const BODY: Record<TurntableBody, { color: string; rough: number; metal: 
   walnut: { color: '#6b3f22', rough: 0.55, metal: 0, label: 'Walnut' },
   onyx: { color: '#17171a', rough: 0.35, metal: 0.2, label: 'Onyx' },
   ivory: { color: '#e8e0cf', rough: 0.5, metal: 0, label: 'Ivory' },
-  teal: { color: '#1f5f5f', rough: 0.4, metal: 0.1, label: 'Teal' },
+  teal: { color: '#0d6f6b', rough: 0.4, metal: 0.1, label: 'Teal' },
 }
 
 const TOP = PLINTH.h
@@ -54,7 +56,7 @@ export function Deck3D(props: Props) {
   const { t, active, carried, onSelect } = props
   const root = useRef<THREE.Group>(null)
   const share = useRef<DragShare>({ active: false, near: false })
-  const plate = useMemo(() => plateTexture(t.name.toUpperCase().slice(0, 18), '#3a2614', '#d9b56a', 512, 96), [t.name])
+  const plate = useMemo(() => plateTexture(t.name.toUpperCase().slice(0, 18), '#141a3f', '#f2a516', 512, 96), [t.name])
   return (
     <group
       ref={root}
@@ -99,7 +101,7 @@ function Turntable({
   const lidRef = useRef<THREE.Group>(null)
   const lampRef = useRef<THREE.MeshStandardMaterial>(null)
   const ringRef = useRef<THREE.MeshBasicMaterial>(null)
-  const tex = useRecordTex(record)
+  const tex = useRecordTex(record, t.side ?? "A")
   const drop = useRef(0)
   useEffect(() => {
     if (record) drop.current = 0.12
@@ -174,7 +176,7 @@ function Turntable({
       )}
       <group position={[0, 0.008, 0]}>
         <mesh position={[0, TOP + 0.0005, 0]} receiveShadow>
-          <boxGeometry args={[PLINTH.w - 0.012, 0.001, PLINTH.d - 0.012]} />
+          <RBox args={[PLINTH.w - 0.012, 0.001, PLINTH.d - 0.012]} />
           <meshStandardMaterial color={t.body === 'ivory' ? '#d8d2c4' : '#2a2a2d'} metalness={0.5} roughness={0.45} />
         </mesh>
 
@@ -189,7 +191,7 @@ function Turntable({
                 key={i}
                 position={[Math.cos((i / 48) * Math.PI * 2) * (PLATTER_R + 0.0004), TOP + PLATTER_H * 0.5, Math.sin((i / 48) * Math.PI * 2) * (PLATTER_R + 0.0004)]}
               >
-                <boxGeometry args={[0.003, 0.004, 0.003]} />
+                <RBox args={[0.003, 0.004, 0.003]} />
                 <meshStandardMaterial color="#555" metalness={0.8} roughness={0.3} />
               </mesh>
             ))}
@@ -208,7 +210,7 @@ function Turntable({
           </mesh>
           {record && (
             <group ref={recordRef} position={[0, RECORD_Y, 0]}>
-              <RecordDisc rec={record} tex={tex} dust={record.dust} />
+              <RecordDisc rec={record} faces={tex} side={t.side ?? "A"} dust={record.dust} />
             </group>
           )}
         </group>
@@ -231,15 +233,15 @@ function Turntable({
               </mesh>
               <group position={[0, -0.004, ARM_LEN - 0.012]} rotation-y={0.38}>
                 <mesh castShadow>
-                  <boxGeometry args={[0.018, 0.006, 0.034]} />
+                  <RBox args={[0.018, 0.006, 0.034]} />
                   <meshStandardMaterial color="#111" metalness={0.3} roughness={0.4} />
                 </mesh>
                 <mesh position={[0.012, 0.003, 0.004]}>
-                  <boxGeometry args={[0.012, 0.002, 0.004]} />
+                  <RBox args={[0.012, 0.002, 0.004]} />
                   <meshStandardMaterial color="#d7dade" metalness={0.9} roughness={0.2} />
                 </mesh>
                 <mesh position={[0, -0.006, 0.004]}>
-                  <boxGeometry args={[0.012, 0.008, 0.016]} />
+                  <RBox args={[0.012, 0.008, 0.016]} />
                   <meshStandardMaterial color="#c1121f" roughness={0.5} />
                 </mesh>
               </group>
@@ -273,7 +275,7 @@ function Turntable({
             onPointerOut={hover('')}
           >
             <mesh position={[0, 0.06, PLINTH.d / 2]}>
-              <boxGeometry args={[PLINTH.w, 0.003, PLINTH.d]} />
+              <RBox args={[PLINTH.w, 0.003, PLINTH.d]} />
               <meshPhysicalMaterial color="#cfe0ff" transparent opacity={0.16} roughness={0.04} metalness={0} clearcoat={1} depthWrite={false} />
             </mesh>
             {[
@@ -283,7 +285,7 @@ function Turntable({
               [PLINTH.w / 2, 0.03, PLINTH.d / 2, 0.003, 0.06, PLINTH.d],
             ].map(([x, y, z, w, h, d], i) => (
               <mesh key={i} position={[x, y, z]}>
-                <boxGeometry args={[w, h, d]} />
+                <RBox args={[w, h, d]} />
                 <meshPhysicalMaterial color="#cfe0ff" transparent opacity={0.13} roughness={0.04} clearcoat={1} depthWrite={false} />
               </mesh>
             ))}
@@ -320,6 +322,14 @@ export function pressDeckButton(deckId: string, id: string, hasRecord: boolean, 
   clickSound(id === 'start' ? 'start' : id === 'stop' ? 'stop' : 'small')
   if (id === 'start') {
     if (eng.motorOn) return
+    const st = useSpindle.getState()
+    const t = st.turntables.find((x) => x.id === deckId)
+    const rec = st.records.find((r) => r.id === t?.recordId)
+    const side = t?.side ?? 'A'
+    if (rec && !rec.sides[side].length) {
+      onNotice(`Side ${side} of “${rec.title}” has no music. Flip it over.`)
+      return
+    }
     if (hasRecord) eng.start()
     else {
       eng.setMotor(true)
@@ -367,7 +377,7 @@ function FrontPanel({ deckId, active, hasRecord, onNotice }: { deckId: string; a
   return (
     <group>
       <mesh position={[0, y, zFace + 0.0006]}>
-        <boxGeometry args={[PLINTH.w - 0.02, 0.034, 0.001]} />
+        <RBox args={[PLINTH.w - 0.02, 0.034, 0.001]} />
         <meshStandardMaterial color="#1a1714" metalness={0.6} roughness={0.4} />
       </mesh>
       {FRONT_BUTTONS.map((b) => (
@@ -384,7 +394,7 @@ function FrontPanel({ deckId, active, hasRecord, onNotice }: { deckId: string; a
               onPointerOver={() => active && (document.body.style.cursor = 'pointer')}
               onPointerOut={() => active && (document.body.style.cursor = '')}
             >
-              <boxGeometry args={[b.w + 0.004, H + 0.022, 0.03]} />
+              <RBox args={[b.w + 0.004, H + 0.022, 0.03]} />
               <meshBasicMaterial />
             </mesh>
             <mesh position={[0, 0, 0.0042]}>
@@ -484,7 +494,7 @@ function HeldBeside({
           onPointerOver={() => !dragging.current && (document.body.style.cursor = 'grab')}
           onPointerOut={() => !dragging.current && (document.body.style.cursor = '')}
         >
-          <RecordDisc rec={rec} tex={tex} dust={rec.dust} />
+          <RecordDisc rec={rec} faces={tex} dust={rec.dust} />
         </group>
       </group>
     </group>
@@ -500,7 +510,7 @@ export const STAND = { x: 0.335, z: -0.05, turn: -0.38, size: 0.2 }
  * platter stands on it, the way a record shop shows what's playing.
  */
 function NowPlayingStand({ rec, playing }: { rec?: VinylRecord; playing: boolean }) {
-  const plate = useMemo(() => plateTexture('NOW  PLAYING', '#3a2614', '#d9b56a', 512, 96), [])
+  const plate = useMemo(() => plateTexture('NOW  PLAYING', '#141a3f', '#f2a516', 512, 96), [])
   const lamp = useRef<THREE.MeshStandardMaterial>(null)
   const sleeve = useRef<THREE.Group>(null)
   const set = useRef(0)
@@ -518,11 +528,11 @@ function NowPlayingStand({ rec, playing }: { rec?: VinylRecord; playing: boolean
     <group position={[STAND.x, 0, STAND.z]} rotation-y={STAND.turn}>
       {/* base and front lip */}
       <mesh position={[0, 0.011, 0]} castShadow receiveShadow>
-        <boxGeometry args={[w, 0.022, 0.085]} />
+        <RBox args={[w, 0.022, 0.085]} />
         <meshStandardMaterial color="#5a341c" roughness={0.5} />
       </mesh>
       <mesh position={[0, 0.03, 0.034]} castShadow>
-        <boxGeometry args={[w, 0.02, 0.012]} />
+        <RBox args={[w, 0.02, 0.012]} />
         <meshStandardMaterial color="#5a341c" roughness={0.5} />
       </mesh>
       {/* brass plate on the lip, with a little lamp that glows while it plays */}
@@ -536,7 +546,7 @@ function NowPlayingStand({ rec, playing }: { rec?: VinylRecord; playing: boolean
       </mesh>
       {/* the back leg the sleeve leans on */}
       <mesh position={[0, 0.1, -0.03]} rotation-x={-0.2} castShadow>
-        <boxGeometry args={[0.018, 0.17, 0.01]} />
+        <RBox args={[0.018, 0.17, 0.01]} />
         <meshStandardMaterial color="#4a2a16" roughness={0.55} />
       </mesh>
       {rec && (

@@ -1,6 +1,18 @@
 export type VinylFinish = 'solid' | 'translucent' | 'marble' | 'splatter'
 export type TurntableBody = 'walnut' | 'onyx' | 'ivory' | 'teal'
 
+export type SideId = 'A' | 'B'
+
+/** one song cut into one side of a record */
+export interface Track {
+  id: string
+  title: string
+  /** idb key of the audio blob */
+  audioKey: string
+  /** seconds */
+  duration: number
+}
+
 export interface VinylRecord {
   id: string
   title: string
@@ -10,9 +22,8 @@ export interface VinylRecord {
   finish: VinylFinish
   /** idb key of the cover image blob, if any */
   coverKey?: string
-  /** idb key of the audio blob */
-  audioKey: string
-  duration: number
+  /** the songs on each side, in groove order: outside edge first */
+  sides: Record<SideId, Track[]>
   /** 0 = spotless, 1 = filthy */
   dust: number
   pressedAt: number
@@ -27,6 +38,8 @@ export interface Turntable {
   body: TurntableBody
   /** record on the platter */
   recordId: string | null
+  /** which side of that record faces up */
+  side?: SideId
   /** record out of its sleeve, lying on the desk beside the turntable, waiting to be placed */
   heldRecordId?: string | null
   lidOpen: boolean
