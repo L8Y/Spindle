@@ -88,6 +88,18 @@ function DeckControls({ index }: { index: number }) {
     else if (rec) st.toast(`“${rec.title}” is back on the wall.`)
   }
 
+  /** the record on the platter, or the one in your hands, goes back in its slot on the wall */
+  function backToWall() {
+    const st = useSpindle.getState()
+    const which = rec ?? carried
+    if (!which) return
+    if (rec) {
+      eng.hardStop()
+      st.liftRecord(t.id)
+    } else st.putBack()
+    st.toast(`“${which.title}” is back on the wall.`)
+  }
+
   const press = (id: string) => pressDeckButton(t.id, id, !!rec, (text) => useSpindle.getState().toast(text))
 
   return (
@@ -160,6 +172,12 @@ function DeckControls({ index }: { index: number }) {
           Take it to clean
         </button>
       </div>
+
+      {(rec || carried) && (
+        <button className="btn wide" onClick={backToWall}>
+          Put “{(rec ?? carried)!.title}” back on the wall
+        </button>
+      )}
 
       {rec && <DustMeter dust={rec.dust} />}
 

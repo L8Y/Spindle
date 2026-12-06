@@ -152,9 +152,9 @@ export const CLEAN_POSE: Pose = {
 }
 
 /** deck poses are built from the deck's own frame (see Deck3D) */
-export const DECK_LOCAL_TARGET: [number, number, number] = [-0.16, 0.09, 0.03]
+export const DECK_LOCAL_TARGET: [number, number, number] = [-0.1, 0.09, 0.03]
 export const DECK_LOCAL_DIR = norm([0, 0.62, 0.78])
-export const DECK_FIT = { dist: 0.92, fitW: 0.46, fitH: 0.26 }
+export const DECK_FIT = { dist: 0.92, fitW: 0.54, fitH: 0.26 }
 
 export function deckPose(i: number): Pose {
   // local -> world for a rotation of -90° about y: (x, y, z) -> (-z, y, x)

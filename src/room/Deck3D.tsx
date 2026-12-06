@@ -71,6 +71,7 @@ export function Deck3D(props: Props) {
     >
       <Turntable {...props} root={root} share={share} />
       {active && carried && <HeldBeside key={carried.id} {...props} rec={carried} root={root} share={share} />}
+      <NowPlayingStand rec={props.record} playing={!!props.record && deck(t.id).motorOn} />
       {/* brass name plate on the credenza front */}
       <mesh position={[0, -0.075, CREDENZA_FRONT + 0.002]}>
         <planeGeometry args={[0.22, 0.041]} />
@@ -490,3 +491,61 @@ function HeldBeside({
   )
 }
 
+
+/** where the now playing stand sits, right of the deck, turned a little toward you */
+export const STAND = { x: 0.335, z: -0.05, turn: -0.38, size: 0.2 }
+
+/**
+ * A little walnut easel beside the turntable. The sleeve of whatever is on the
+ * platter stands on it, the way a record shop shows what's playing.
+ */
+function NowPlayingStand({ rec, playing }: { rec?: VinylRecord; playing: boolean }) {
+  const plate = useMemo(() => plateTexture('NOW  PLAYING', '#3a2614', '#d9b56a', 512, 96), [])
+  const lamp = useRef<THREE.MeshStandardMaterial>(null)
+  const sleeve = useRef<THREE.Group>(null)
+  const set = useRef(0)
+  useEffect(() => {
+    set.current = 0.06
+  }, [rec?.id])
+  useFrame((_, dt) => {
+    if (lamp.current) lamp.current.emissiveIntensity += ((playing ? 2.4 : 0.15) - lamp.current.emissiveIntensity) * Math.min(1, dt * 6)
+    // the sleeve drops into the ledge when a new record goes on
+    set.current = Math.max(0, set.current - dt * 0.25)
+    if (sleeve.current) sleeve.current.position.y = 0.03 + set.current
+  })
+  const w = STAND.size + 0.03
+  return (
+    <group position={[STAND.x, 0, STAND.z]} rotation-y={STAND.turn}>
+      {/* base and front lip */}
+      <mesh position={[0, 0.011, 0]} castShadow receiveShadow>
+        <boxGeometry args={[w, 0.022, 0.085]} />
+        <meshStandardMaterial color="#5a341c" roughness={0.5} />
+      </mesh>
+      <mesh position={[0, 0.03, 0.034]} castShadow>
+        <boxGeometry args={[w, 0.02, 0.012]} />
+        <meshStandardMaterial color="#5a341c" roughness={0.5} />
+      </mesh>
+      {/* brass plate on the lip, with a little lamp that glows while it plays */}
+      <mesh position={[-0.02, 0.03, 0.0405]}>
+        <planeGeometry args={[0.13, 0.016]} />
+        <meshStandardMaterial map={plate} metalness={0.6} roughness={0.35} />
+      </mesh>
+      <mesh position={[0.085, 0.03, 0.041]}>
+        <circleGeometry args={[0.0045, 16]} />
+        <meshStandardMaterial ref={lamp} color="#ffb347" emissive="#ff8a1a" emissiveIntensity={0.15} toneMapped={false} />
+      </mesh>
+      {/* the back leg the sleeve leans on */}
+      <mesh position={[0, 0.1, -0.03]} rotation-x={-0.2} castShadow>
+        <boxGeometry args={[0.018, 0.17, 0.01]} />
+        <meshStandardMaterial color="#4a2a16" roughness={0.55} />
+      </mesh>
+      {rec && (
+        <group ref={sleeve} position={[0, 0.03, 0.018]} rotation-x={-0.2}>
+          <group position={[0, STAND.size / 2, 0]}>
+            <Sleeve rec={rec} size={STAND.size} />
+          </group>
+        </group>
+      )}
+    </group>
+  )
+}

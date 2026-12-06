@@ -81,10 +81,10 @@ describe('station framing', () => {
     ])
   })
 
-  it('each turntable and the record beside it are in view', () => {
+  it('each turntable, the record beside it and the now playing stand are in view', () => {
     DECK_SLOTS.forEach((z, i) => {
       const w = (x: number, y: number, lz: number): [number, number, number] => [DECK_X - lz, DECK_Y + y, z + x]
-      expectFramed(`deck ${i + 1}`, deckPose(i), [w(-0.23, 0, 0.18), w(0.23, 0, 0.18), w(-0.23, 0, -0.18), w(0.23, 0, -0.18), w(0, 0.15, -0.18), w(-0.59, 0, 0.04), w(0.23, 0.08, 0.18)])
+      expectFramed(`deck ${i + 1}`, deckPose(i), [w(-0.23, 0, 0.18), w(0.23, 0, 0.18), w(-0.23, 0, -0.18), w(0.23, 0, -0.18), w(0, 0.15, -0.18), w(-0.59, 0, 0.04), w(0.23, 0.08, 0.18), w(0.45, 0, 0), w(0.36, 0.24, -0.1)])
     })
   })
 
