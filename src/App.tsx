@@ -1,18 +1,10 @@
 import { useEffect } from 'react'
 import { useSpindle } from './store'
-import { PressStudio } from './components/PressStudio'
-import { Rack } from './components/Rack'
-import { Desks } from './components/Desk'
-import { allDecks, deck } from './audio/engine'
+import { deck } from './audio/engine'
 import { makeDemoCover, makeDemoTrack } from './audio/demo'
-import { putBlob, uid } from './lib/db'
-import type { View } from './types'
-
-const NAV: { id: View; label: string }[] = [
-  { id: 'rack', label: 'The wall' },
-  { id: 'press', label: 'Pressing plant' },
-  { id: 'desk', label: 'Turntables' },
-]
+import { blobUrl, deleteBlob, putBlob, uid } from './lib/db'
+import { Room } from './room/Room'
+import { Hud } from './hud/Hud'
 
 function useDustAndDecks() {
   useEffect(() => {
@@ -68,6 +60,7 @@ function useDustAndDecks() {
       if (Date.now() > nextGust) {
         nextGust = Date.now() + 35000 + Math.random() * 50000
         const exposed = st.turntables.filter((t) => t.lidOpen && t.recordId)
+        if (st.carrying) exposed.push({ id: 'hands', name: '', body: 'walnut', lidOpen: true, recordId: st.carrying })
         const pool = exposed.length && Math.random() < 0.7 ? exposed.map((t) => t.recordId!) : st.records.map((r) => r.id)
         const pick = pool[Math.floor(Math.random() * pool.length)]
         const rec = st.records.find((r) => r.id === pick)
@@ -82,47 +75,52 @@ function useDustAndDecks() {
   }, [])
 }
 
-export default function App() {
-  const { view, setView, toasts, dismissToast } = useSpindle()
-  const playing = [...allDecks().values()].some((d) => d.playing)
-  useDustAndDecks()
+/** every turntable keeps its record's sound loaded, so music plays on while you walk around */
+function useDeckLoaders() {
+  const turntables = useSpindle((s) => s.turntables)
+  const records = useSpindle((s) => s.records)
+  useEffect(() => {
+    for (const t of turntables) {
+      const eng = deck(t.id)
+      const rec = records.find((r) => r.id === t.recordId)
+      if (!rec) {
+        if (eng.recordId) eng.load(null)
+        continue
+      }
+      if (eng.recordId === rec.id) continue
+      eng.recordId = rec.id
+      void blobUrl(rec.audioKey).then((u) => {
+        if (useSpindle.getState().turntables.find((x) => x.id === t.id)?.recordId === rec.id) eng.load(rec.id, u)
+      })
+    }
+  }, [turntables, records])
+}
 
+/** sound and art go with the record when it's deleted */
+function useBlobCleanup() {
+  useEffect(
+    () =>
+      useSpindle.subscribe((s, prev) => {
+        if (s.records.length >= prev.records.length) return
+        const left = new Set(s.records.map((r) => r.id))
+        for (const r of prev.records)
+          if (!left.has(r.id)) {
+            void deleteBlob(r.audioKey)
+            if (r.coverKey) void deleteBlob(r.coverKey)
+          }
+      }),
+    [],
+  )
+}
+
+export default function App() {
+  useDustAndDecks()
+  useDeckLoaders()
+  useBlobCleanup()
   return (
     <div className="app">
-      <header className="top">
-        <div className="brand">
-          <svg viewBox="0 0 32 32" width="30" height="30" aria-hidden>
-            <circle cx="16" cy="16" r="15" fill="#111" stroke="#7a4f1d" strokeWidth="1.5" />
-            <circle cx="16" cy="16" r="10" fill="none" stroke="#333" />
-            <circle cx="16" cy="16" r="5" fill="#e08a2c" />
-            <circle cx="16" cy="16" r="1.2" fill="#111" />
-          </svg>
-          <span>
-            Spindle
-            <small>HIGH FIDELITY RECORD ROOM</small>
-          </span>
-          {playing && <em className="onair">on air</em>}
-        </div>
-        <nav>
-          {NAV.map((n) => (
-            <button key={n.id} className={view === n.id ? 'on' : ''} onClick={() => setView(n.id)}>
-              {n.label}
-            </button>
-          ))}
-        </nav>
-      </header>
-      <main>
-        {view === 'press' && <PressStudio />}
-        {view === 'rack' && <Rack />}
-        {view === 'desk' && <Desks />}
-      </main>
-      <div className="toasts">
-        {toasts.map((t) => (
-          <div key={t.id} className="toast" onClick={() => dismissToast(t.id)}>
-            {t.text}
-          </div>
-        ))}
-      </div>
+      <Room />
+      <Hud />
     </div>
   )
 }

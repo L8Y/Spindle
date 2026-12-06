@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
-import type { Turntable, TurntableBody, View, VinylRecord } from './types'
+import type { Turntable, TurntableBody, VinylRecord } from './types'
 import { uid } from './lib/db'
 import { storage } from './lib/storage'
 
@@ -10,12 +10,10 @@ interface SpindleState {
   records: VinylRecord[]
   turntables: Turntable[]
   activeTurntableId: string
-  view: View
   lastSeen: number
   seeded: boolean
   toasts: Toast[]
 
-  setView: (v: View) => void
   addRecord: (r: VinylRecord) => void
   updateRecord: (id: string, patch: Partial<VinylRecord>) => void
   deleteRecord: (id: string) => void
@@ -27,21 +25,26 @@ interface SpindleState {
   setActiveTurntable: (id: string) => void
   placeRecord: (turntableId: string, recordId: string) => void
   liftRecord: (turntableId: string) => void
-  /** take a record out of the rack and lay it on a turntable's desk */
-  holdRecord: (turntableId: string, recordId: string) => void
-  /** move the record on the desk onto the platter */
-  dropOnPlatter: (turntableId: string) => boolean
-  /** lift the platter record back onto the desk (or the rack if the desk is taken) */
-  liftToDesk: (turntableId: string) => void
-  /** sleeve the desk record and put it back in the rack */
-  returnHeld: (turntableId: string) => void
   setLid: (turntableId: string, open: boolean) => void
+
+  /** the record in your hands, if any */
+  carrying: string | null
+  /** take a record into your hands, from the wall or off a platter; anything already held goes back to the wall */
+  pickUp: (recordId: string) => void
+  /** set the record in your hands down on a platter; returns why not, or null when it landed */
+  putOnPlatter: (turntableId: string) => string | null
+  /** lift a platter's record into your hands */
+  takeFromPlatter: (turntableId: string) => void
+  /** slide the record in your hands back onto the wall */
+  putBack: () => void
 
   toast: (text: string) => void
   dismissToast: (id: number) => void
   markSeen: () => void
   markSeeded: () => void
 }
+
+export const MAX_TURNTABLES = 4
 
 const firstDeck: Turntable = { id: 'deck-1', name: 'Living room', body: 'walnut', recordId: null, lidOpen: false }
 
@@ -53,17 +56,17 @@ export const useSpindle = create<SpindleState>()(
       records: [],
       turntables: [firstDeck],
       activeTurntableId: firstDeck.id,
-      view: 'rack',
       lastSeen: Date.now(),
       seeded: false,
       toasts: [],
+      carrying: null,
 
-      setView: (view) => set({ view }),
       addRecord: (r) => set((s) => ({ records: [r, ...s.records] })),
       updateRecord: (id, patch) =>
         set((s) => ({ records: s.records.map((r) => (r.id === id ? { ...r, ...patch } : r)) })),
       deleteRecord: (id) =>
         set((s) => ({
+          carrying: s.carrying === id ? null : s.carrying,
           records: s.records.filter((r) => r.id !== id),
           turntables: s.turntables.map((t) => ({
             ...t,
@@ -77,6 +80,7 @@ export const useSpindle = create<SpindleState>()(
         set((s) => ({ records: s.records.map((r) => (r.id === id ? { ...r, dust: clamp01(r.dust - amount) } : r)) })),
 
       addTurntable: (name, body) => {
+        if (get().turntables.length >= MAX_TURNTABLES) return get().activeTurntableId
         const id = 'deck-' + uid()
         set((s) => ({ turntables: [...s.turntables, { id, name, body, recordId: null, lidOpen: false }], activeTurntableId: id }))
         return id
@@ -96,37 +100,41 @@ export const useSpindle = create<SpindleState>()(
             return t
           }),
         })),
-      holdRecord: (turntableId, recordId) =>
-        set((s) => ({
-          turntables: s.turntables.map((t) => {
-            const clear = {
-              recordId: t.recordId === recordId ? null : t.recordId,
-              heldRecordId: t.heldRecordId === recordId ? null : t.heldRecordId,
-            }
-            if (t.id === turntableId) return { ...t, ...clear, heldRecordId: recordId }
-            return { ...t, ...clear }
-          }),
-        })),
-      dropOnPlatter: (turntableId) => {
-        const t = get().turntables.find((x) => x.id === turntableId)
-        if (!t?.heldRecordId || t.recordId || !t.lidOpen) return false
-        set((s) => ({
-          turntables: s.turntables.map((x) => (x.id === turntableId ? { ...x, recordId: x.heldRecordId!, heldRecordId: null } : x)),
-        }))
-        return true
-      },
-      liftToDesk: (turntableId) =>
-        set((s) => ({
-          turntables: s.turntables.map((t) =>
-            t.id === turntableId ? { ...t, recordId: null, heldRecordId: t.heldRecordId ?? t.recordId } : t,
-          ),
-        })),
-      returnHeld: (turntableId) =>
-        set((s) => ({ turntables: s.turntables.map((t) => (t.id === turntableId ? { ...t, heldRecordId: null } : t)) })),
       liftRecord: (turntableId) =>
         set((s) => ({ turntables: s.turntables.map((t) => (t.id === turntableId ? { ...t, recordId: null } : t)) })),
       setLid: (turntableId, open) =>
         set((s) => ({ turntables: s.turntables.map((t) => (t.id === turntableId ? { ...t, lidOpen: open } : t)) })),
+
+      pickUp: (recordId) =>
+        set((s) => ({
+          carrying: recordId,
+          turntables: s.turntables.map((t) => (t.recordId === recordId ? { ...t, recordId: null } : t)),
+        })),
+      putOnPlatter: (turntableId) => {
+        const s = get()
+        const t = s.turntables.find((x) => x.id === turntableId)
+        if (!t) return 'That turntable is gone.'
+        if (!s.carrying) return 'Your hands are empty. Pick a record off the wall first.'
+        if (!t.lidOpen) return 'Open the lid first.'
+        if (t.recordId) return 'There’s already a record on this platter. Lift it off first.'
+        const rec = s.carrying
+        set((st) => ({
+          carrying: null,
+          activeTurntableId: turntableId,
+          turntables: st.turntables.map((x) => (x.id === turntableId ? { ...x, recordId: rec } : x)),
+        }))
+        return null
+      },
+      takeFromPlatter: (turntableId) =>
+        set((s) => {
+          const t = s.turntables.find((x) => x.id === turntableId)
+          if (!t?.recordId) return s
+          return {
+            carrying: t.recordId,
+            turntables: s.turntables.map((x) => (x.id === turntableId ? { ...x, recordId: null } : x)),
+          }
+        }),
+      putBack: () => set({ carrying: null }),
 
       toast: (text) => {
         const id = Date.now() + Math.random()
@@ -148,10 +156,21 @@ export const useSpindle = create<SpindleState>()(
         records: s.records,
         turntables: s.turntables,
         activeTurntableId: s.activeTurntableId,
-        view: s.view,
         lastSeen: s.lastSeen,
         seeded: s.seeded,
+        carrying: s.carrying,
       }),
+      version: 2,
+      // round 2 kept a record "on the desk" beside a deck; now it is simply in your hands
+      migrate: (old) => {
+        const o = (old ?? {}) as { turntables?: Turntable[]; carrying?: string | null }
+        const held = o.turntables?.find((t) => t.heldRecordId)?.heldRecordId ?? null
+        return {
+          ...o,
+          carrying: o.carrying ?? held,
+          turntables: (o.turntables ?? [firstDeck]).slice(0, MAX_TURNTABLES).map((t) => ({ ...t, heldRecordId: null })),
+        } as unknown as SpindleState
+      },
     },
   ),
 )

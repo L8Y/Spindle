@@ -3,7 +3,8 @@ import 'fake-indexeddb/auto'
 import { describe, expect, it, vi } from 'vitest'
 import { act, render, screen } from '@testing-library/react'
 
-vi.mock('../three/TurntableScene', () => ({ TurntableScene: () => <div data-testid="scene" /> }))
+// the 3D room needs WebGL, which jsdom doesn't have
+vi.mock('../room/Room', () => ({ Room: () => <div data-testid="room" />, hudLayout: { right: 0, bottom: 0 } }))
 vi.mock('../audio/demo', () => ({
   makeDemoTrack: async () => new Blob(['x'], { type: 'audio/wav' }),
   makeDemoCover: async () => new Blob(['x'], { type: 'image/jpeg' }),
@@ -11,11 +12,19 @@ vi.mock('../audio/demo', () => ({
 
 import App from '../App'
 import { useSpindle } from '../store'
+import { useRoom } from '../room/roomStore'
+import { collide, deckPose, wallSlot, OBSTACLES, DECK_SLOTS } from '../room/layout'
 import { angleForProgress, progressForAngle, ARM_LEAD_IN, ARM_END, overGrooves } from '../three/geometry'
 
 URL.createObjectURL = () => 'blob:x'
+URL.revokeObjectURL = () => {}
 HTMLMediaElement.prototype.load = () => {}
 HTMLMediaElement.prototype.pause = () => {}
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  disconnect() {}
+  unobserve() {}
+} as unknown as typeof ResizeObserver
 
 describe('Spindle', () => {
   it('tonearm maths round-trips', () => {
@@ -24,37 +33,59 @@ describe('Spindle', () => {
     expect(overGrooves(angleForProgress(0.5))).toBe(true)
   })
 
-  it('seeds a demo record and walks the wall, press and desk', async () => {
+  it('keeps the room tidy: no slot overlaps, nobody walks through furniture', () => {
+    const seen = new Set<string>()
+    for (let i = 0; i < 51; i++) {
+      const s = wallSlot(i)
+      const k = `${s.x.toFixed(3)},${s.y.toFixed(3)}`
+      expect(seen.has(k)).toBe(false)
+      seen.add(k)
+    }
+    for (const b of OBSTACLES) {
+      const c = collide((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2)
+      const inside = c.x > b.x0 && c.x < b.x1 && c.z > b.z0 && c.z < b.z1
+      expect(inside).toBe(false)
+    }
+    // the deck camera looks at the deck from the room side
+    for (let i = 0; i < DECK_SLOTS.length; i++) expect(deckPose(i).dir[0]).toBeLessThan(0)
+  })
+
+  it('carries a record from the wall to a turntable', async () => {
     render(<App />)
     await act(async () => {
       await new Promise((r) => setTimeout(r, 50))
     })
-    expect(useSpindle.getState().records.length).toBe(1)
-    expect(screen.getAllByText('First Light').length).toBeGreaterThan(0)
+    const st = useSpindle.getState()
+    expect(st.records.length).toBe(1)
     expect(screen.queryByText(/skip/i)).toBeNull()
 
-    await act(async () => screen.getByText('Pressing plant').click())
+    // walk to the pressing table
+    await act(async () => useRoom.getState().setMode('press'))
     expect(screen.getByText('Drop a song here')).toBeTruthy()
+    expect(screen.getByTestId('audio-input')).toBeTruthy()
 
-    await act(async () => screen.getByText('The wall').click())
-    await act(async () => screen.getByText('Choose vinyl').click())
-    expect(screen.getByRole('dialog')).toBeTruthy()
-    await act(async () => screen.getByText('Living room').click())
-    expect(screen.getByTestId('scene')).toBeTruthy()
-    expect(screen.getByText('3x')).toBeTruthy()
-    expect(screen.queryByText(/skip/i)?.textContent ?? '').toMatch(/No skipping/)
-    const st = useSpindle.getState()
+    // the wall lists the demo record; bring it to your hands
+    await act(async () => useRoom.getState().setMode('wall'))
+    expect(screen.getAllByText('First Light').length).toBeGreaterThan(0)
+    await act(async () => screen.getByText('Bring to me').click())
     const recId = st.records[0].id
-    expect(st.turntables[0].heldRecordId).toBe(recId)
-    expect(st.turntables[0].recordId).toBeNull()
-    // lid closed: the record can't go on yet
-    expect(st.dropOnPlatter('deck-1')).toBe(false)
-    await act(async () => st.setLid('deck-1', true))
-    await act(async () => void useSpindle.getState().dropOnPlatter('deck-1'))
-    expect(useSpindle.getState().turntables[0].recordId).toBe(recId)
-    expect(useSpindle.getState().turntables[0].heldRecordId).toBeNull()
+    expect(useSpindle.getState().carrying).toBe(recId)
+    expect(screen.getByText('In your hands', { selector: 'small' })).toBeTruthy()
 
-    await act(async () => screen.getByText('+ Add a turntable').click())
+    // lid closed: it won't go on
+    expect(useSpindle.getState().putOnPlatter('deck-1')).toMatch(/lid/)
+    await act(async () => useRoom.getState().setMode('deck', 0))
+    expect(screen.getByText(/no skip button/i)).toBeTruthy()
+    await act(async () => screen.getByText('Open the lid').click())
+    await act(async () => void useSpindle.getState().putOnPlatter('deck-1'))
+    expect(useSpindle.getState().turntables[0].recordId).toBe(recId)
+    expect(useSpindle.getState().carrying).toBeNull()
+
+    // lift it back off and add a second turntable
+    await act(async () => screen.getByText('Lift the record off').click())
+    expect(useSpindle.getState().carrying).toBe(recId)
+    await act(async () => screen.getByText('Add a turntable').click())
+    await act(async () => useRoom.getState().setMode('deck', 1))
     await act(async () => screen.getByText('Add turntable').click())
     expect(useSpindle.getState().turntables.length).toBe(2)
   })
