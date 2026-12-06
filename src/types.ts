@@ -1,0 +1,30 @@
+export type VinylFinish = 'solid' | 'translucent' | 'marble' | 'splatter'
+export type TurntableBody = 'walnut' | 'onyx' | 'ivory' | 'teal'
+
+export interface VinylRecord {
+  id: string
+  title: string
+  artist: string
+  color: string
+  accent: string
+  finish: VinylFinish
+  /** idb key of the cover image blob, if any */
+  coverKey?: string
+  /** idb key of the audio blob */
+  audioKey: string
+  duration: number
+  /** 0 = spotless, 1 = filthy */
+  dust: number
+  pressedAt: number
+  plays: number
+}
+
+export interface Turntable {
+  id: string
+  name: string
+  body: TurntableBody
+  recordId: string | null
+  lidOpen: boolean
+}
+
+export type View = 'press' | 'rack' | 'desk'

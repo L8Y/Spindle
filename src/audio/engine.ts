@@ -1,0 +1,330 @@
+import {
+  ARM_LEAD_IN,
+  ARM_MAX,
+  ARM_REST,
+  angleForProgress,
+  overGrooves,
+  progressForAngle,
+} from '../three/geometry'
+
+let ctx: AudioContext | null = null
+let crackleBuffers: { hiss: AudioBuffer; pops: AudioBuffer } | null = null
+
+export function audioContext() {
+  if (!ctx) ctx = new AudioContext()
+  if (ctx.state === 'suspended') void ctx.resume()
+  return ctx
+}
+
+function makeCrackle(c: AudioContext) {
+  const len = c.sampleRate * 6
+  const hiss = c.createBuffer(2, len, c.sampleRate)
+  const pops = c.createBuffer(2, len, c.sampleRate)
+  for (let ch = 0; ch < 2; ch++) {
+    const h = hiss.getChannelData(ch)
+    let last = 0
+    for (let i = 0; i < len; i++) {
+      // soft brown-ish surface noise
+      last = (last + 0.02 * (Math.random() * 2 - 1)) / 1.02
+      h[i] = last * 3.2
+    }
+    const p = pops.getChannelData(ch)
+    const count = 6 * 55
+    for (let k = 0; k < count; k++) {
+      const at = Math.floor(Math.random() * (len - 800))
+      const amp = (Math.random() ** 3) * 0.9 + 0.05
+      const decay = 40 + Math.random() * 300
+      const sign = Math.random() > 0.5 ? 1 : -1
+      for (let j = 0; j < 400; j++) p[at + j] += sign * amp * Math.exp(-j / decay) * (Math.random() * 2 - 1)
+    }
+  }
+  return { hiss, pops }
+}
+
+export type Speed = 1 | 2 | 3
+
+type Listener = () => void
+
+/** One deck = one turntable's motor, tonearm and sound. */
+export class DeckEngine {
+  readonly audio = new Audio()
+  recordId: string | null = null
+  duration = 0
+  motorOn = false
+  /** 0..1 of target speed, ramps like a real platter */
+  platter = 0
+  speed: Speed = 1
+  needleDown = false
+  armAngle = ARM_REST
+  armTarget = ARM_REST
+  /** 0 = needle in groove, 1 = fully cued up */
+  armLift = 1
+  dragging = false
+  dust = 0
+  /** spin of the platter, radians, for the 3D view */
+  spin = 0
+  private pendingDrop: number | null = null
+  private lastProgress = 0
+  private listeners = new Set<Listener>()
+  private wired = false
+  private music?: GainNode
+  private hissGain?: GainNode
+  private popGain?: GainNode
+  onFinished?: (recordId: string) => void
+  onNeedleTime?: (recordId: string, seconds: number) => void
+
+  constructor() {
+    this.audio.preload = 'auto'
+    this.audio.addEventListener('loadedmetadata', () => {
+      this.duration = this.audio.duration || 0
+      this.emit()
+    })
+    this.audio.addEventListener('ended', () => this.finish())
+  }
+
+  subscribe(fn: Listener) {
+    this.listeners.add(fn)
+    return () => this.listeners.delete(fn)
+  }
+  private emit() {
+    this.listeners.forEach((l) => l())
+  }
+
+  private wire() {
+    if (this.wired) return
+    const c = audioContext()
+    if (!crackleBuffers) crackleBuffers = makeCrackle(c)
+    const src = c.createMediaElementSource(this.audio)
+    this.music = c.createGain()
+    const warmth = c.createBiquadFilter()
+    warmth.type = 'lowshelf'
+    warmth.frequency.value = 180
+    warmth.gain.value = 2.5
+    src.connect(warmth).connect(this.music).connect(c.destination)
+
+    const mk = (buf: AudioBuffer, filterHz: number) => {
+      const s = c.createBufferSource()
+      s.buffer = buf
+      s.loop = true
+      const f = c.createBiquadFilter()
+      f.type = 'bandpass'
+      f.frequency.value = filterHz
+      f.Q.value = 0.6
+      const g = c.createGain()
+      g.gain.value = 0
+      s.connect(f).connect(g).connect(c.destination)
+      s.start()
+      return g
+    }
+    this.hissGain = mk(crackleBuffers.hiss, 2400)
+    this.popGain = mk(crackleBuffers.pops, 3200)
+    this.wired = true
+  }
+
+  load(recordId: string | null, url?: string) {
+    this.hardStop()
+    this.recordId = recordId
+    this.duration = 0
+    this.lastProgress = 0
+    if (recordId && url) {
+      this.audio.src = url
+      this.audio.load()
+    } else {
+      this.audio.removeAttribute('src')
+    }
+    this.emit()
+  }
+
+  get progress() {
+    if (!this.duration) return this.lastProgress
+    return Math.min(1, this.audio.currentTime / this.duration)
+  }
+  get playing() {
+    return this.needleDown && this.platter > 0.08 && !this.audio.paused
+  }
+  get armParked() {
+    return !this.needleDown && Math.abs(this.armAngle - ARM_REST) < 0.01 && this.pendingDrop === null
+  }
+
+  /** Start button: motor on, and (like an automatic deck) cue the arm. */
+  start() {
+    if (!this.recordId) return
+    this.wire()
+    this.motorOn = true
+    if (!this.needleDown && !this.dragging && this.pendingDrop === null) {
+      const over = overGrooves(this.armAngle)
+      const p = over ? progressForAngle(this.armAngle) : 0
+      this.dropAt(p)
+    }
+    this.emit()
+  }
+
+  /** Stop button: lift the needle, return the arm, let the platter coast down. */
+  stop() {
+    this.lift()
+    this.armTarget = ARM_REST
+    this.motorOn = false
+    this.emit()
+  }
+
+  setMotor(on: boolean) {
+    if (on) this.wire()
+    this.motorOn = on
+    this.emit()
+  }
+
+  setSpeed(s: Speed) {
+    this.speed = s
+    this.emit()
+  }
+
+  /** Cue lever: lift in place, or lower where the arm is hovering. */
+  cue() {
+    this.wire()
+    if (this.needleDown || this.pendingDrop !== null) {
+      this.lift()
+      this.armTarget = this.armAngle
+    } else if (overGrooves(this.armAngle)) {
+      this.dropAt(progressForAngle(this.armAngle))
+    }
+    this.emit()
+  }
+
+  dragStart() {
+    this.wire()
+    this.dragging = true
+    this.lift()
+    this.emit()
+  }
+  dragTo(angle: number) {
+    this.armAngle = Math.max(ARM_REST, Math.min(ARM_MAX, angle))
+    this.armTarget = this.armAngle
+  }
+  dragEnd() {
+    this.dragging = false
+    if (overGrooves(this.armAngle)) {
+      this.dropAt(progressForAngle(this.armAngle))
+    } else {
+      this.armTarget = this.armAngle < ARM_LEAD_IN ? ARM_REST : this.armAngle
+    }
+    this.emit()
+  }
+
+  private dropAt(p: number) {
+    this.pendingDrop = p
+    this.armTarget = angleForProgress(p)
+  }
+
+  private lift() {
+    if (this.needleDown) this.lastProgress = this.progress
+    this.needleDown = false
+    this.pendingDrop = null
+    this.audio.pause()
+  }
+
+  private finish() {
+    const id = this.recordId
+    this.lift()
+    this.lastProgress = 0
+    this.armTarget = ARM_REST
+    this.motorOn = false
+    this.emit()
+    if (id) this.onFinished?.(id)
+  }
+
+  hardStop() {
+    this.lift()
+    this.motorOn = false
+    this.platter = 0
+    this.armAngle = ARM_REST
+    this.armTarget = ARM_REST
+    this.armLift = 1
+    this.emit()
+  }
+
+  private thump() {
+    if (!ctx || !this.wired) return
+    const c = ctx
+    const o = c.createOscillator()
+    const g = c.createGain()
+    o.frequency.setValueAtTime(70, c.currentTime)
+    o.frequency.exponentialRampToValueAtTime(30, c.currentTime + 0.15)
+    g.gain.setValueAtTime(0.35, c.currentTime)
+    g.gain.exponentialRampToValueAtTime(0.001, c.currentTime + 0.2)
+    o.connect(g).connect(c.destination)
+    o.start()
+    o.stop(c.currentTime + 0.22)
+  }
+
+  tick(dt: number) {
+    const target = this.motorOn ? 1 : 0
+    const rate = this.motorOn ? 1 / 1.1 : 1 / 1.8
+    this.platter += Math.sign(target - this.platter) * Math.min(Math.abs(target - this.platter), rate * dt)
+    const rpm = (33 + 1 / 3) * this.speed * this.platter
+    this.spin += (rpm / 60) * Math.PI * 2 * dt
+
+    const eff = this.speed * this.platter
+
+    if (this.needleDown) {
+      this.armLift = Math.max(0, this.armLift - dt * 4)
+      if (eff > 0.08) {
+        this.audio.preservesPitch = this.platter > 0.995
+        this.audio.playbackRate = Math.max(0.0625, eff)
+        if (this.audio.paused) void this.audio.play().catch(() => {})
+        if (this.recordId) this.onNeedleTime?.(this.recordId, dt)
+      } else if (!this.audio.paused) {
+        this.audio.pause()
+      }
+      this.armAngle = angleForProgress(this.progress)
+      this.armTarget = this.armAngle
+    } else if (!this.dragging) {
+      const d = this.armTarget - this.armAngle
+      const step = Math.min(Math.abs(d), dt * 0.55)
+      this.armAngle += Math.sign(d) * step
+      if (this.pendingDrop !== null && Math.abs(d) < 0.002) {
+        this.armLift = Math.max(0, this.armLift - dt * 1.6)
+        if (this.armLift <= 0) {
+          const p = this.pendingDrop
+          this.pendingDrop = null
+          this.needleDown = true
+          if (this.duration) this.audio.currentTime = Math.min(this.duration - 0.05, p * this.duration)
+          this.thump()
+          this.emit()
+        }
+      } else {
+        this.armLift = Math.min(1, this.armLift + dt * 3)
+      }
+    } else {
+      this.armLift = Math.min(1, this.armLift + dt * 3)
+    }
+
+    if (this.wired && ctx) {
+      const live = this.needleDown && eff > 0.08 ? 1 : 0
+      const t = ctx.currentTime
+      const dirt = this.dust
+      this.hissGain!.gain.setTargetAtTime(live * (0.012 + dirt * 0.05), t, 0.05)
+      this.popGain!.gain.setTargetAtTime(live * (0.03 + Math.pow(dirt, 1.2) * 0.9), t, 0.05)
+    }
+  }
+}
+
+const decks = new Map<string, DeckEngine>()
+
+export function deck(id: string) {
+  let d = decks.get(id)
+  if (!d) {
+    d = new DeckEngine()
+    decks.set(id, d)
+  }
+  return d
+}
+export const allDecks = () => decks
+
+let last = performance.now()
+function loop(now: number) {
+  const dt = Math.min(0.1, (now - last) / 1000)
+  last = now
+  decks.forEach((d) => d.tick(dt))
+  requestAnimationFrame(loop)
+}
+requestAnimationFrame(loop)
