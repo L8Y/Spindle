@@ -29,7 +29,7 @@ describe('online mode', () => {
 
   it('stays a guest with nothing sent anywhere when the site has no backend', async () => {
     resetCloud()
-    await initCloud()
+    await initCloud(null)
     expect(useCloud.getState().status).toBe('off')
     useCloud.getState().setOpen(true)
     render(<CloudSheet />)

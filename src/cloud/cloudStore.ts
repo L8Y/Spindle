@@ -380,8 +380,9 @@ async function onUser(u: CloudUser | null, initial = false) {
   }
 }
 
-/** start online mode, if this site has it; the page's ?join= link is noticed either way */
-export async function initCloud(given?: CloudApi) {
+/** start online mode, if this site has it; the page's ?join= link is noticed either way.
+ *  Pass an api to use it, or null to run as a site with no backend. */
+export async function initCloud(given?: CloudApi | null) {
   let token: string | null = null
   try {
     token = new URL(window.location.href).searchParams.get('join') || sessionStorage.getItem(JOIN_KEY)
@@ -391,7 +392,7 @@ export async function initCloud(given?: CloudApi) {
   }
   if (token) useCloud.setState({ joinToken: token, open: true })
 
-  if (given) api = given
+  if (given !== undefined) api = given
   else if (cloudConfigured()) {
     try {
       api = (await import('./supabaseApi')).supabaseApi()

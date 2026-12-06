@@ -8,6 +8,14 @@ records and songs online so they follow you to any device, and lets you share a
 playlist with a link that friends open on WhatsApp to join. It runs on a free
 [Supabase](https://supabase.com) project that you own.
 
+## Where it stands (Dec 6, 2026)
+
+Online mode is **on**. The `spindle` project (Mumbai, free plan) exists, both
+migrations in `supabase/migrations/` have run, and its Project URL and
+publishable key are in `src/cloud/config.ts`. What's left is in Supabase's
+dashboard only, steps 3 and 4 below: the sign-in link settings and, if you want
+it, the code in the sign-in emails.
+
 ## What you do (about 10 minutes)
 
 1. **Make a Supabase project.** Sign in at supabase.com and choose *New project*.
@@ -16,14 +24,16 @@ playlist with a link that friends open on WhatsApp to join. It runs on a free
 2. **Create the tables and sharing rules.** In the project, open *SQL Editor*,
    start a new query, paste the whole of
    [`supabase/migrations/20261206120000_spindle_online.sql`](../supabase/migrations/20261206120000_spindle_online.sql)
-   and press *Run*. It should finish with "Success. No rows returned".
+   and press *Run*. It should finish with "Success. No rows returned". Then do the
+   same with `supabase/migrations/20261206163000_tighten_function_access.sql`.
 3. **Let sign-in links come back to the site.** Open *Authentication > URL
    Configuration*:
    - Site URL: `https://l8y.github.io/Spindle/`
    - Redirect URLs: add `https://l8y.github.io/Spindle/**`
 4. *(Optional)* **Show a code in the sign-in email too**, for when the link opens
    in a different browser from the app. In *Authentication > Emails*, edit the
-   *Magic Link* template and add a line such as `Or type this code: {{ .Token }}`.
+   *Magic Link* and *Confirm signup* templates (first-time sign-ins get the
+   second one) and add a line such as `Or type this code: {{ .Token }}`.
 5. **Copy two values** from *Project Settings > API Keys* (or *Data API*):
    - the **Project URL** (`https://<something>.supabase.co`)
    - the **anon public key**, or the **publishable key** that starts `sb_publishable_`
