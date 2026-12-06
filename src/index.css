@@ -384,3 +384,16 @@ div.prompt { padding: 0 16px; cursor: default; pointer-events: none; }
 .no-3d { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 32px; text-align: center; color: #fbf3e2; background: var(--petals) left bottom 16px / 28px 12px repeat-x, linear-gradient(180deg, #1d2458, #0c1030); }
 .no-3d h1 { font-family: 'Yatra One', 'DM Serif Display', Georgia, serif; color: #ffc94a; font-weight: 400; font-size: 28px; margin: 0; }
 .no-3d p { max-width: 460px; line-height: 1.5; margin: 0; color: #c9c4e6; }
+
+/* track slots: every side has a fixed number, like a real record */
+.track-list li.empty-slot { grid-template-columns: 30px 1fr; color: var(--ink-2); }
+.track-list li.empty-slot > span:last-child { height: 34px; display: flex; align-items: center; padding: 0 10px; border-radius: 8px;
+  border: 2px dashed rgba(242,165,22,0.38); font-size: 13px; font-style: italic; }
+.track-list li.empty-slot .track-no { opacity: 0.55; }
+.slot-meter { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 14px; background: rgba(12,16,48,0.55); border: 1px solid rgba(242,165,22,0.25); }
+.slot-meter.compact { padding: 8px 10px; }
+.slot-dots { display: flex; gap: 16px; flex-wrap: wrap; }
+.slot-side { display: inline-flex; align-items: center; gap: 6px; }
+.slot-side b { font: 400 15px var(--sign); color: var(--saffron-2); margin-right: 2px; }
+.slot-side i { width: 16px; height: 16px; border-radius: 50%; border: 2px dashed rgba(242,165,22,0.55); }
+.slot-side i.on { border: 2px solid var(--saffron); background: radial-gradient(circle, #141a3f 0 22%, var(--coral, #e8674f) 24% 48%, var(--saffron) 50%); }

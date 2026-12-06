@@ -4,6 +4,17 @@ import type { SideId, VinylRecord } from '../types'
 export const BAND_GAP = 2.5
 
 export const SIDES: SideId[] = ['A', 'B']
+
+/** how many songs fit on one side: about what a side of a real LP holds */
+export const SLOTS_PER_SIDE = 4
+export const SLOTS = SLOTS_PER_SIDE * 2
+
+/** a short line like "1 of 4 · 3 slots left" */
+export function slotLine(filled: number) {
+  const left = Math.max(0, SLOTS_PER_SIDE - filled)
+  if (!left) return `${filled} of ${SLOTS_PER_SIDE} · full`
+  return `${filled} of ${SLOTS_PER_SIDE} · ${left} ${left === 1 ? 'slot' : 'slots'} left`
+}
 export const otherSide = (s: SideId): SideId => (s === 'A' ? 'B' : 'A')
 
 /** where each song starts on a side's timeline, and how long the side runs */

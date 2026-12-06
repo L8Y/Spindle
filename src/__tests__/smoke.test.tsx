@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import 'fake-indexeddb/auto'
 import { describe, expect, it, vi } from 'vitest'
-import { act, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 
 // the 3D room needs WebGL, which jsdom doesn't have
 vi.mock('../room/Room', () => ({ Room: () => <div data-testid="room" />, hudLayout: { right: 0, bottom: 0 } }))
@@ -71,6 +71,19 @@ describe('Spindle', () => {
     expect(screen.getByText('Add songs to Side A')).toBeTruthy()
     expect(screen.getByText('Add songs to Side B')).toBeTruthy()
     expect(screen.getByTestId('audio-input')).toBeTruthy()
+    // every side shows its slots, filled and free
+    expect(screen.getByTestId('slots-A').textContent).toContain('0 of 4 · 4 slots left')
+    expect(screen.getByText(/A record holds 8 songs, 4 on each side/)).toBeTruthy()
+    // five songs onto Side A: four fill it, the fifth goes on Side B
+    const songs = Array.from({ length: 5 }, (_, i) => new File(['x'], `song ${i + 1}.mp3`, { type: 'audio/mpeg' }))
+    await act(async () => {
+      fireEvent.change(screen.getByTestId('audio-input'), { target: { files: songs } })
+      await new Promise((r) => setTimeout(r, 50))
+    })
+    expect(screen.getByTestId('slots-A').textContent).toContain('4 of 4 · full')
+    expect(screen.getByTestId('slots-B').textContent).toContain('1 of 4 · 3 slots left')
+    expect(screen.getByText(/5 of 8 slots filled. 3 still free/)).toBeTruthy()
+    expect(screen.queryByText('Add more to Side A')).toBeNull()
 
     // the wall lists the demo record; bring it to your hands
     await act(async () => useRoom.getState().setMode('wall'))

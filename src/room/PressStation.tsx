@@ -2,7 +2,7 @@ import { RBox } from '../three/RBox'
 import { useDraftTracks } from '../hud/PressPanel'
 import { useFrame } from '@react-three/fiber'
 import { RoundedBox } from '@react-three/drei'
-import { useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import type { VinylRecord } from '../types'
 import { PRESS_TABLE } from './layout'
@@ -10,6 +10,7 @@ import { useRoom, type PressPhase } from './roomStore'
 import { RecordDisc, useDraftTex } from './vinyl3d'
 import { plateTexture } from './textures'
 import { PRESETS } from './presets'
+import { SIDES, SLOTS, SLOTS_PER_SIDE } from '../lib/sides'
 
 const IRON = '#0d5f5c'
 const CHROME = { color: '#c8ccd2', metalness: 0.95, roughness: 0.2 }
@@ -39,6 +40,7 @@ export function PressStation({ onUse }: { onUse: () => void }) {
         <Press />
         <PuckTray position={[-0.62, 0, 0.12]} />
         <LabelStack position={[0.6, 0, 0.14]} />
+        <SlotTicket position={[0.36, 0, 0.28]} />
         <BenchLamp position={[0.78, 0, -0.26]} />
       </group>
       <mesh position={[-4.49, 2.05, t.z]} rotation-y={Math.PI / 2}>
@@ -305,6 +307,100 @@ function BenchLamp(props: { position: [number, number, number] }) {
         </mesh>
       </group>
       <pointLight position={[0, 0.38, 0.16]} intensity={0.9} distance={1.6} color="#ffd9a0" />
+    </group>
+  )
+}
+
+/** a pressing order clipped to a little board: every slot on the record, filled or free */
+function SlotTicket(props: { position: [number, number, number] }) {
+  const sides = useDraftTracks()
+  const title = useRoom((s) => s.press.title)
+  const card = useMemo(() => {
+    const c = document.createElement('canvas')
+    c.width = 512
+    c.height = 680
+    const t = new THREE.CanvasTexture(c)
+    t.colorSpace = THREE.SRGBColorSpace
+    t.anisotropy = 8
+    return { c, t }
+  }, [])
+  useEffect(() => {
+    const g = card.c.getContext('2d')
+    if (!g) return
+    const W = 512
+    g.fillStyle = '#f4e8cc'
+    g.fillRect(0, 0, W, 680)
+    g.fillStyle = '#7a1c26'
+    g.fillRect(0, 0, W, 92)
+    g.fillStyle = '#ffc94a'
+    g.font = '400 44px "Yatra One", Georgia, serif'
+    g.textAlign = 'center'
+    g.fillText('Pressing order', W / 2, 62)
+    g.fillStyle = '#141a3f'
+    g.font = 'italic 30px Georgia, serif'
+    const name = (title || 'Your record').slice(0, 26)
+    g.fillText(name, W / 2, 140)
+    let y = 192
+    let filled = 0
+    for (const side of SIDES) {
+      g.textAlign = 'left'
+      g.fillStyle = '#0d5f5c'
+      g.font = '400 34px "Yatra One", Georgia, serif'
+      g.fillText(`Side ${side}`, 34, y + 8)
+      y += 26
+      for (let i = 0; i < SLOTS_PER_SIDE; i++) {
+        const tr = sides[side][i]
+        y += 40
+        g.font = '700 30px "Courier New", monospace'
+        g.fillStyle = tr ? '#141a3f' : 'rgba(20,26,63,0.4)'
+        g.fillText(`${side}${i + 1}`, 40, y)
+        if (tr) {
+          filled++
+          g.font = '32px Georgia, serif'
+          const words = tr.title || `Track ${i + 1}`
+          g.fillText(words.length > 20 ? words.slice(0, 19) + '…' : words, 100, y)
+          g.fillStyle = '#e8674f'
+          g.beginPath()
+          g.arc(W - 46, y - 8, 10, 0, Math.PI * 2)
+          g.fill()
+        } else {
+          g.setLineDash([8, 8])
+          g.strokeStyle = 'rgba(20,26,63,0.35)'
+          g.lineWidth = 2
+          g.beginPath()
+          g.moveTo(100, y - 6)
+          g.lineTo(W - 70, y - 6)
+          g.stroke()
+          g.setLineDash([])
+          g.beginPath()
+          g.arc(W - 46, y - 8, 10, 0, Math.PI * 2)
+          g.stroke()
+        }
+      }
+      y += 34
+    }
+    g.textAlign = 'center'
+    g.fillStyle = '#7a1c26'
+    g.font = '700 24px "Courier New", monospace'
+    const left = SLOTS - filled
+    g.fillText(left ? `${left} OF ${SLOTS} SLOTS FREE` : 'FULL RECORD', W / 2, 660)
+    card.t.needsUpdate = true
+  }, [card, sides, title])
+  useEffect(() => () => card.t.dispose(), [card])
+  return (
+    <group {...props} rotation-x={-0.32}>
+      <mesh position={[0, 0.175, -0.006]} castShadow>
+        <RBox args={[0.28, 0.35, 0.008]} radius={0.003} />
+        <meshStandardMaterial color="#5c3820" roughness={0.7} />
+      </mesh>
+      <mesh position={[0, 0.166, 0.0005]}>
+        <planeGeometry args={[0.25, 0.332]} />
+        <meshStandardMaterial map={card.t} roughness={0.85} />
+      </mesh>
+      <mesh position={[0, 0.342, 0.004]}>
+        <RBox args={[0.08, 0.022, 0.012]} radius={0.004} />
+        <meshStandardMaterial color="#c8ccd2" metalness={0.9} roughness={0.25} />
+      </mesh>
     </group>
   )
 }

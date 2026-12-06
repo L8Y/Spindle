@@ -9,7 +9,7 @@ import { readTags } from "../lib/id3";
 import { putBlob, uid } from "../lib/db";
 import type { CoverDesign } from "../lib/covers";
 import type { SideId, Track } from "../types";
-import { SIDES, otherSide, sideLength } from "../lib/sides";
+import { SIDES, SLOTS, SLOTS_PER_SIDE, otherSide, sideLength, slotLine } from "../lib/sides";
 import {
   CoverDesigner,
   designFor,
@@ -112,7 +112,20 @@ export function PressPanel() {
       toast(
         "Some of those don’t look like song files. Try mp3, wav, m4a, ogg or flac.",
       );
+    let spilled = 0;
+    let dropped = 0;
     for (const f of ok) {
+      // a side holds SLOTS_PER_SIDE songs; once it's full the rest go to the flip side
+      const now = useDraft.getState().sides;
+      let to: SideId = side;
+      if (now[to].length >= SLOTS_PER_SIDE) {
+        to = otherSide(side);
+        if (now[to].length >= SLOTS_PER_SIDE) {
+          dropped++;
+          continue;
+        }
+        spilled++;
+      }
       const tags = await readTags(f).catch(() => ({
         title: "",
         artist: "",
@@ -129,7 +142,7 @@ export function PressPanel() {
       const cur = useDraft.getState();
       const first = cur.sides.A.length + cur.sides.B.length === 0;
       cur.set({
-        sides: { ...cur.sides, [side]: [...cur.sides[side], song] },
+        sides: { ...cur.sides, [to]: [...cur.sides[to], song] },
         // the first song names the record and lends it its art, until you change them
         ...(first
           ? {
@@ -153,6 +166,14 @@ export function PressPanel() {
         URL.revokeObjectURL(a.src);
       });
     }
+    if (dropped)
+      toast(
+        `Your record is full: ${SLOTS} songs, ${SLOTS_PER_SIDE} a side. ${dropped === 1 ? "One song was" : `${dropped} songs were`} left off.`,
+      );
+    else if (spilled)
+      toast(
+        `Side ${side} is full, so ${spilled === 1 ? "the last song went" : `${spilled} songs went`} on Side ${otherSide(side)}.`,
+      );
     setPress({ phase: "idle" });
   }
 
@@ -289,6 +310,7 @@ export function PressPanel() {
 
       {d.step === "song" && (
         <div className="stack">
+          <SlotMeter sides={d.sides} />
           {SIDES.map((side) => {
             const list = d.sides[side];
             return (
@@ -310,15 +332,12 @@ export function PressPanel() {
                 <header>
                   <span className="side-badge">{side}</span>
                   <b>Side {side}</b>
-                  <small>
-                    {list.length
-                      ? `${list.length} ${list.length === 1 ? "song" : "songs"} · ${fmt(sideLength(list))}`
-                      : side === "A"
-                        ? "Plays first"
-                        : "Flip side, optional"}
+                  <small data-testid={`slots-${side}`}>
+                    {slotLine(list.length)}
+                    {list.length ? ` · ${fmt(sideLength(list))}` : ""}
                   </small>
                 </header>
-                {list.length > 0 && (
+                {(
                   <ol className="track-list">
                     {list.map((song, i) => (
                       <li key={song.id}>
@@ -355,7 +374,12 @@ export function PressPanel() {
                           <button
                             className="icon"
                             aria-label={`Move to Side ${otherSide(side)}`}
-                            title={`Move to Side ${otherSide(side)}`}
+                            title={
+                              d.sides[otherSide(side)].length >= SLOTS_PER_SIDE
+                                ? `Side ${otherSide(side)} is full`
+                                : `Move to Side ${otherSide(side)}`
+                            }
+                            disabled={d.sides[otherSide(side)].length >= SLOTS_PER_SIDE}
                             onClick={() =>
                               editSong(side, song.id, (l, j) => {
                                 const [x] = l.splice(j, 1);
@@ -383,8 +407,25 @@ export function PressPanel() {
                         </span>
                       </li>
                     ))}
+                    {Array.from(
+                      { length: Math.max(0, SLOTS_PER_SIDE - list.length) },
+                      (_, k) => (
+                        <li key={`empty-${k}`} className="empty-slot">
+                          <span className="track-no">
+                            {side}
+                            {list.length + k + 1}
+                          </span>
+                          <span>
+                            {k === 0 && !list.length && side === "B"
+                              ? "Empty slot · the flip side is optional"
+                              : "Empty slot"}
+                          </span>
+                        </li>
+                      ),
+                    )}
                   </ol>
                 )}
+                {list.length < SLOTS_PER_SIDE && (
                 <label className="btn ghost small add-songs">
                   <input
                     type="file"
@@ -399,6 +440,7 @@ export function PressPanel() {
                   />
                   {list.length ? `Add more to Side ${side}` : `Add songs to Side ${side}`}
                 </label>
+                )}
               </section>
             );
           })}
@@ -571,6 +613,7 @@ export function PressPanel() {
 
       {d.step === "press" && (
         <div className="stack">
+          <SlotMeter sides={d.sides} compact />
           <div className="press-status">
             <VinylSvg
               color={press.color}
@@ -611,6 +654,39 @@ export function PressPanel() {
         </div>
       )}
     </>
+  );
+}
+
+/** the record's slots at a glance: one dot per song it can hold */
+function SlotMeter({
+  sides,
+  compact,
+}: {
+  sides: Record<SideId, { id: string }[]>;
+  compact?: boolean;
+}) {
+  const filled = sides.A.length + sides.B.length;
+  const left = SLOTS - filled;
+  return (
+    <div className={`slot-meter ${compact ? "compact" : ""}`} data-testid="slot-meter">
+      <div className="slot-dots" aria-hidden>
+        {SIDES.map((side) => (
+          <span key={side} className="slot-side">
+            <b>{side}</b>
+            {Array.from({ length: SLOTS_PER_SIDE }, (_, i) => (
+              <i key={i} className={i < sides[side].length ? "on" : ""} />
+            ))}
+          </span>
+        ))}
+      </div>
+      <p className="note">
+        {!filled
+          ? `A record holds ${SLOTS} songs, ${SLOTS_PER_SIDE} on each side. Start with Side A.`
+          : left
+            ? `${filled} of ${SLOTS} slots filled. ${left} still free${compact ? ": it presses fine as it is, or go back to fill them." : ", so you can add more before you press."}`
+            : `All ${SLOTS} slots are filled. A full record.`}
+      </p>
+    </div>
   );
 }
 
