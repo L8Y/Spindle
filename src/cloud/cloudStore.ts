@@ -169,11 +169,13 @@ export const useCloud = create<CloudState>()((set, get) => {
     async verifyCode(code) {
       const email = get().linkSentTo
       if (!email) return
+      // set first: the sign-in lands before verifyCode returns, and the first page must still ask for a password
+      set({ choosePassword: true })
       const ok = await run('Signing you in…', async (a) => {
         await a.verifyCode(email, code.replace(/\s+/g, ''))
         return true
       })
-      if (ok) set({ choosePassword: true })
+      if (!ok) set({ choosePassword: false })
     },
     async signInWithPassword(email, password) {
       const clean = email.trim().toLowerCase()

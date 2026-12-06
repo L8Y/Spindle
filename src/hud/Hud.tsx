@@ -13,6 +13,9 @@ import { DeckPanel } from './DeckPanel'
 import { CleanPanel } from './CleanPanel'
 import { bestDeck } from './bestDeck'
 import { AccountButton, CloudSheet } from './CloudSheet'
+import { Welcome } from './Welcome'
+import { Tour } from './Tour'
+import { useWelcome } from './welcomeStore'
 
 const STATIONS: { id: StationId; label: string; icon: React.ReactNode }[] = [
   {
@@ -77,6 +80,8 @@ export function Hud() {
       <Help />
       <CloudSheet />
       <LibrarySheet />
+      <Tour />
+      <Welcome />
     </div>
   )
 }
@@ -230,12 +235,13 @@ function Dock() {
 function Help() {
   const mode = useRoom((s) => s.mode)
   const busy = useRoom((s) => !!s.near || !!s.hover)
+  const touring = useWelcome((s) => s.open || s.tour !== null)
   const [seen, setSeen] = useState(false)
   useEffect(() => {
     const t = setTimeout(() => setSeen(true), 25000)
     return () => clearTimeout(t)
   }, [])
-  if (mode !== 'walk' || seen || busy) return null
+  if (mode !== 'walk' || seen || busy || touring) return null
   const touch = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches
   return (
     <div className="help" onClick={() => setSeen(true)}>

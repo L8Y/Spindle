@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { approvedMessage, inviteMessage, useCloud } from '../cloud/cloudStore'
 import { useLibrary } from '../library/libraryStore'
+import { useWelcome } from './welcomeStore'
+import { tourPointsAtAccount } from './Tour'
 import { useSpindle } from '../store'
 import { demoAdmin, demoBuild } from '../cloud/config'
 import { sidesSummary } from '../lib/sides'
@@ -12,10 +14,11 @@ export function AccountButton() {
   const user = useCloud((s) => s.user)
   const invite = useCloud((s) => s.joinToken)
   const asking = useCloud((s) => (s.admin ? s.requests.length : 0))
+  const glow = useWelcome((s) => tourPointsAtAccount(s.tour))
   const label = status === 'signed-in' ? user?.name || 'You' : 'Guest'
   return (
     <button
-      className={`account-btn ${status === 'signed-in' ? 'in' : ''}`}
+      className={`account-btn ${status === 'signed-in' ? 'in' : ''} ${glow ? 'tour-glow' : ''}`}
       onClick={() => useCloud.getState().setOpen(true)}
       aria-label={
         status === 'signed-in' ? `Account and playlists, signed in as ${label}` : 'Guest mode: sign in or share'
@@ -91,7 +94,7 @@ function OffNote() {
   )
 }
 
-function SignIn() {
+export function SignIn({ onCover = false }: { onCover?: boolean }) {
   const sent = useCloud((s) => s.linkSentTo)
   const busy = useCloud((s) => s.busy)
   const notInvited = useCloud((s) => s.notInvited)
@@ -255,7 +258,7 @@ function SignIn() {
       <button className="btn" onClick={() => useCloud.getState().startAskToJoin()}>
         Ask to join
       </button>
-      <PlayOwnMusic />
+      {!onCover && <PlayOwnMusic />}
       <DemoHint />
     </div>
   )
@@ -271,7 +274,7 @@ function DemoHint() {
 }
 
 /** right after a code sign-in: choose a password so next time is just email and password */
-function ChoosePassword({ email }: { email: string }) {
+export function ChoosePassword({ email }: { email: string }) {
   const busy = useCloud((s) => s.busy)
   const [password, setPassword] = useState('')
   return (
@@ -318,6 +321,7 @@ function PlayOwnMusic() {
       className="btn"
       onClick={() => {
         useCloud.getState().setOpen(false)
+        useWelcome.getState().enter(false)
         useLibrary.getState().setOpen(true)
       }}
     >
