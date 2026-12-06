@@ -30,6 +30,19 @@ export interface VinylRecord {
   plays: number
   /** the house band's demo pressing, whose sound can be made again if it goes missing */
   demo?: boolean
+  /** set once the record is kept online (signed-in mode) */
+  cloud?: RecordCloud
+}
+
+export interface RecordCloud {
+  owner: string
+  ownerName?: string
+  /** pressed by whoever is signed in here */
+  mine: boolean
+  /** came down from the server rather than being pressed in this browser */
+  pulled?: boolean
+  /** what was last saved online, so changes get saved again */
+  sig?: string
 }
 
 export interface Turntable {

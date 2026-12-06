@@ -1,0 +1,436 @@
+import { useEffect, useState } from 'react'
+import { useCloud } from '../cloud/cloudStore'
+import { useSpindle } from '../store'
+import { sidesSummary } from '../lib/sides'
+import type { CloudPlaylist } from '../cloud/api'
+
+/** the little button in the corner: guest, or who's signed in */
+export function AccountButton() {
+  const status = useCloud((s) => s.status)
+  const user = useCloud((s) => s.user)
+  const invite = useCloud((s) => s.joinToken)
+  const label = status === 'signed-in' ? user?.name || 'You' : 'Guest'
+  return (
+    <button
+      className={`account-btn ${status === 'signed-in' ? 'in' : ''}`}
+      onClick={() => useCloud.getState().setOpen(true)}
+      aria-label={status === 'signed-in' ? `Account and playlists, signed in as ${label}` : 'Guest mode: sign in or share'}
+    >
+      <span className="account-face" aria-hidden>
+        {status === 'signed-in' ? (label[0] || '♪').toUpperCase() : '♪'}
+      </span>
+      <span className="account-label">{label}</span>
+      {invite && <i className="account-dot" aria-hidden />}
+    </button>
+  )
+}
+
+export function CloudSheet() {
+  const open = useCloud((s) => s.open)
+  const status = useCloud((s) => s.status)
+  const busy = useCloud((s) => s.busy)
+  const error = useCloud((s) => s.error)
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && useCloud.getState().setOpen(false)
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open])
+  if (!open) return null
+  return (
+    <div className="sheet-backdrop" onClick={() => useCloud.getState().setOpen(false)}>
+      <aside className="panel cloud-sheet" aria-label="Account and playlists" onClick={(e) => e.stopPropagation()}>
+        <header className="panel-head">
+          <h2>{status === 'signed-in' ? 'Your playlists' : 'Guest mode'}</h2>
+          <button className="btn small ghost" onClick={() => useCloud.getState().setOpen(false)}>
+            Close
+          </button>
+        </header>
+        <div className="panel-body">
+          <JoinCard />
+          {status === 'off' && <OffNote />}
+          {status === 'starting' && <p className="note">Checking your account…</p>}
+          {status === 'guest' && <SignIn />}
+          {status === 'signed-in' && <SignedIn />}
+          {busy && (
+            <p className="cloud-busy" role="status">
+              <span className="spin-dot" aria-hidden /> {busy}
+            </p>
+          )}
+          {error && (
+            <p className="cloud-error" role="alert">
+              {error}
+            </p>
+          )}
+        </div>
+      </aside>
+    </div>
+  )
+}
+
+function OffNote() {
+  return (
+    <div className="stack">
+      <p className="note">
+        You’re using Spindle as a guest. Your records live in this browser only, and nothing is sent anywhere.
+      </p>
+      <p className="note">
+        Online accounts aren’t switched on for this site yet. With them, your songs follow you to any device and friends
+        can join your playlists from a link.
+      </p>
+    </div>
+  )
+}
+
+function SignIn() {
+  const sent = useCloud((s) => s.linkSentTo)
+  const busy = useCloud((s) => s.busy)
+  const [email, setEmail] = useState('')
+  const [code, setCode] = useState('')
+  if (sent)
+    return (
+      <div className="stack">
+        <p className="note">
+          We emailed a sign-in link to <b>{sent}</b>. Open it on this device, or type the code from the email here.
+        </p>
+        <form
+          className="inline-form"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void useCloud.getState().verifyCode(code)
+          }}
+        >
+          <input
+            className="code-input"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            aria-label="Code from the email"
+            placeholder="Code"
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+          />
+          <button className="btn primary" disabled={!code.trim() || !!busy}>
+            Sign in
+          </button>
+        </form>
+        <button className="btn ghost small" onClick={() => useCloud.setState({ linkSentTo: null })}>
+          Use another email
+        </button>
+      </div>
+    )
+  return (
+    <div className="stack">
+      <p className="note">
+        You’re a guest: your records live in this browser. Sign in to keep your songs online and share playlists with
+        friends.
+      </p>
+      <form
+        className="stack"
+        onSubmit={(e) => {
+          e.preventDefault()
+          void useCloud.getState().sendLink(email)
+        }}
+      >
+        <label className="field">
+          <span>Your email</span>
+          <input
+            type="email"
+            autoComplete="email"
+            placeholder="you@example.com"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+        </label>
+        <button className="btn primary" disabled={!email.trim() || !!busy}>
+          Email me a sign-in link
+        </button>
+      </form>
+      <p className="fine">No password. You can keep using Spindle as a guest; nothing changes until you sign in.</p>
+    </div>
+  )
+}
+
+function JoinCard() {
+  const token = useCloud((s) => s.joinToken)
+  const invite = useCloud((s) => s.invite)
+  const status = useCloud((s) => s.status)
+  const busy = useCloud((s) => s.busy)
+  if (!token) return null
+  if (status === 'off')
+    return (
+      <div className="join-card">
+        <b>Someone shared a playlist with you</b>
+        <p className="note">This site can’t open shared playlists yet, because online accounts aren’t switched on.</p>
+      </div>
+    )
+  if (invite === 'invalid')
+    return (
+      <div className="join-card">
+        <b>That share link doesn’t work</b>
+        <p className="note">It has expired or was switched off. Ask your friend for a new one.</p>
+        <button className="btn ghost small" onClick={() => useCloud.getState().dismissInvite()}>
+          Never mind
+        </button>
+      </div>
+    )
+  if (!invite) return <p className="note">Opening the shared playlist…</p>
+  return (
+    <div className="join-card" data-testid="join-card">
+      <small>Shared with you</small>
+      <b>“{invite.name}”</b>
+      <p className="note">
+        From {invite.ownerName || 'a friend'} · {invite.records} {invite.records === 1 ? 'record' : 'records'}
+      </p>
+      {status === 'signed-in' ? (
+        <div className="actions">
+          <button className="btn primary" disabled={!!busy} onClick={() => void useCloud.getState().join()}>
+            Join the playlist
+          </button>
+          <button className="btn ghost" onClick={() => useCloud.getState().dismissInvite()}>
+            Not now
+          </button>
+        </div>
+      ) : (
+        <p className="fine">Sign in below to join it. You’ll come straight back here.</p>
+      )}
+    </div>
+  )
+}
+
+function SignedIn() {
+  const user = useCloud((s) => s.user)
+  const lists = useCloud((s) => s.playlists)
+  const busy = useCloud((s) => s.busy)
+  const records = useSpindle((s) => s.records)
+  const [name, setName] = useState('')
+  const [editing, setEditing] = useState(false)
+  const [newName, setNewName] = useState('')
+  const online = records.filter((r) => r.cloud?.mine).length
+  const waiting = records.filter((r) => !r.demo && !r.cloud).length
+  if (!user) return null
+  return (
+    <div className="stack">
+      <div className="me-row">
+        <span className="account-face big" aria-hidden>
+          {(user.name || user.email)[0]?.toUpperCase()}
+        </span>
+        {editing ? (
+          <form
+            className="inline-form"
+            onSubmit={(e) => {
+              e.preventDefault()
+              void useCloud.getState().setName(name)
+              setEditing(false)
+            }}
+          >
+            <input aria-label="Your name" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} />
+            <button className="btn small primary">Save</button>
+          </form>
+        ) : (
+          <div className="me-text">
+            <b>{user.name || 'You'}</b>
+            <small>{user.email}</small>
+          </div>
+        )}
+        {!editing && (
+          <button
+            className="btn small ghost"
+            onClick={() => {
+              setName(user.name)
+              setEditing(true)
+            }}
+          >
+            Rename
+          </button>
+        )}
+      </div>
+      <p className="note">
+        {online
+          ? `${online} of your ${online === 1 ? 'records is' : 'records are'} kept online.`
+          : 'Records you press now go online by themselves.'}
+        {waiting ? ` ${waiting} pressed in this browser ${waiting === 1 ? 'isn’t' : 'aren’t'} yet.` : ''}
+      </p>
+      {waiting > 0 && (
+        <button className="btn small" disabled={!!busy} onClick={() => void useCloud.getState().syncAll()}>
+          Put {waiting === 1 ? 'it' : 'them'} online
+        </button>
+      )}
+
+      <h4 className="sheet-h">Playlists</h4>
+      {!lists.length && (
+        <p className="note">Start a playlist, add your records, then send the link to friends on WhatsApp.</p>
+      )}
+      {lists.map((pl) => (
+        <PlaylistCard key={pl.id} pl={pl} />
+      ))}
+      <form
+        className="inline-form"
+        onSubmit={(e) => {
+          e.preventDefault()
+          void useCloud.getState().createPlaylist(newName)
+          setNewName('')
+        }}
+      >
+        <input
+          aria-label="New playlist name"
+          placeholder="New playlist name"
+          maxLength={80}
+          value={newName}
+          onChange={(e) => setNewName(e.target.value)}
+        />
+        <button className="btn primary" disabled={!newName.trim() || !!busy}>
+          Start it
+        </button>
+      </form>
+
+      <div className="actions end">
+        <button className="btn small ghost" onClick={() => void useCloud.getState().refresh()}>
+          Refresh
+        </button>
+        <button className="btn small ghost" onClick={() => void useCloud.getState().signOut()}>
+          Sign out
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function PlaylistCard({ pl }: { pl: CloudPlaylist }) {
+  const me = useCloud((s) => s.user)
+  const busy = useCloud((s) => s.busy)
+  const records = useSpindle((s) => s.records)
+  const [link, setLink] = useState<string | null>(null)
+  const [pick, setPick] = useState('')
+  const owner = pl.owner === me?.id
+  const onIt = new Set(pl.records.map((r) => r.id))
+  const mine = records.filter((r) => !r.demo && (!r.cloud || r.cloud.mine) && !onIt.has(r.id))
+  const text = (url: string) => `Join my Spindle playlist “${pl.name}” and hear my records: ${url}`
+
+  async function getLink() {
+    if (link) return link
+    const url = await useCloud.getState().shareLink(pl.id)
+    if (url) setLink(url)
+    return url
+  }
+
+  return (
+    <section className="playlist-card" aria-label={`Playlist ${pl.name}`}>
+      <header>
+        <b>{pl.name}</b>
+        <small>
+          {pl.members.length === 1 ? 'Just you' : pl.members.map((m) => (m.id === me?.id ? 'you' : m.name)).join(', ')}
+        </small>
+      </header>
+      {pl.records.length ? (
+        <ol className="pl-records">
+          {pl.records.map((r) => {
+            const local = records.find((x) => x.id === r.id)
+            return (
+              <li key={r.id}>
+                <span className="pl-title">
+                  {r.title}
+                  <small>
+                    {r.owner === me?.id ? 'yours' : `from ${r.ownerName || 'a friend'}`}
+                    {local ? ` · ${sidesSummary(local)}` : ''}
+                  </small>
+                </span>
+                {(r.addedBy === me?.id || owner) && (
+                  <button
+                    className="icon-x"
+                    aria-label={`Take ${r.title} off`}
+                    title="Take it off"
+                    onClick={() => void useCloud.getState().removeFromPlaylist(pl.id, r.id)}
+                  >
+                    ×
+                  </button>
+                )}
+              </li>
+            )
+          })}
+        </ol>
+      ) : (
+        <p className="fine">No records on it yet.</p>
+      )}
+      {mine.length > 0 && (
+        <div className="inline-form">
+          <select aria-label="Record to add" value={pick} onChange={(e) => setPick(e.target.value)}>
+            <option value="">Add one of your records…</option>
+            {mine.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.title}
+              </option>
+            ))}
+          </select>
+          <button
+            className="btn small"
+            disabled={!pick || !!busy}
+            onClick={() => {
+              void useCloud.getState().addToPlaylist(pl.id, pick)
+              setPick('')
+            }}
+          >
+            Add
+          </button>
+        </div>
+      )}
+      <div className="share-row">
+        <button
+          className="btn small whatsapp"
+          disabled={!!busy}
+          onClick={async () => {
+            // open the window first so phones don't block it, then point it at WhatsApp
+            const w = window.open('', '_blank')
+            const url = await getLink()
+            if (!url) return w?.close()
+            const wa = `https://wa.me/?text=${encodeURIComponent(text(url))}`
+            if (w) w.location.href = wa
+            else window.location.href = wa
+          }}
+        >
+          Share on WhatsApp
+        </button>
+        <button
+          className="btn small ghost"
+          disabled={!!busy}
+          onClick={async () => {
+            const url = await getLink()
+            if (!url) return
+            try {
+              if (navigator.share) await navigator.share({ title: pl.name, text: text(url), url })
+              else {
+                await navigator.clipboard.writeText(url)
+                useSpindle.getState().toast('Link copied. Paste it to a friend.')
+              }
+            } catch {
+              /* they closed the share sheet */
+            }
+          }}
+        >
+          {typeof navigator !== 'undefined' && 'share' in navigator ? 'Share…' : 'Copy link'}
+        </button>
+      </div>
+      {link && (
+        <p className="share-link">
+          <input readOnly aria-label="Share link" value={link} onFocus={(e) => e.target.select()} />
+        </p>
+      )}
+      <div className="actions end">
+        {owner ? (
+          <button
+            className="btn small danger"
+            onClick={() => {
+              if (window.confirm(`Delete “${pl.name}” for everyone on it? Their own records stay theirs.`))
+                void useCloud.getState().deletePlaylist(pl.id)
+            }}
+          >
+            Delete playlist
+          </button>
+        ) : (
+          <button className="btn small ghost" onClick={() => void useCloud.getState().leavePlaylist(pl.id)}>
+            Leave
+          </button>
+        )}
+      </div>
+    </section>
+  )
+}

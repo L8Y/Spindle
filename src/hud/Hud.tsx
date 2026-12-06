@@ -11,6 +11,7 @@ import { WallPanel } from './WallPanel'
 import { DeckPanel } from './DeckPanel'
 import { CleanPanel } from './CleanPanel'
 import { bestDeck } from './bestDeck'
+import { AccountButton, CloudSheet } from './CloudSheet'
 
 const STATIONS: { id: StationId; label: string; icon: React.ReactNode }[] = [
   {
@@ -73,6 +74,7 @@ export function Hud() {
       <Prompt />
       <Dock />
       <Help />
+      <CloudSheet />
     </div>
   )
 }
@@ -104,6 +106,7 @@ function Brand() {
         <small>THE RECORD ROOM</small>
       </span>
       {playing && <em className="onair">on air</em>}
+      <AccountButton />
     </div>
   )
 }

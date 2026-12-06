@@ -1,4 +1,5 @@
 import { recordLength, sidesSummary } from '../lib/sides'
+import { forgetRecord } from '../cloud/cloudStore'
 import { useState } from "react";
 import { useSpindle } from "../store";
 import { useRoom } from "../room/roomStore";
@@ -93,6 +94,7 @@ function WallRow({ rec }: { rec: VinylRecord }) {
         <span className="row-text">
           <b>{rec.title}</b>
           <small>
+            {rec.cloud && !rec.cloud.mine ? `from ${rec.cloud.ownerName || "a friend"} · ` : ""}
             {rec.artist} · {sidesSummary(rec)} · {fmt(recordLength(rec))} · {where}
           </small>
         </span>
@@ -124,13 +126,16 @@ function WallRow({ rec }: { rec: VinylRecord }) {
               Bring to me
             </button>
           )}
-          <button
-            className="btn small ghost"
-            aria-expanded={editing}
-            onClick={() => setEditing(!editing)}
-          >
-            Cover
-          </button>
+          {/* a friend's record keeps the sleeve they gave it */}
+          {!(rec.cloud && !rec.cloud.mine) && (
+            <button
+              className="btn small ghost"
+              aria-expanded={editing}
+              onClick={() => setEditing(!editing)}
+            >
+              Cover
+            </button>
+          )}
           <button
             className={`btn small icon ${armed ? "danger" : "ghost"}`}
             aria-label={
@@ -142,6 +147,7 @@ function WallRow({ rec }: { rec: VinylRecord }) {
             onBlur={() => setArmed(false)}
             onClick={() => {
               if (!armed) return setArmed(true);
+              void forgetRecord(rec);
               useSpindle.getState().deleteRecord(rec.id);
               useSpindle
                 .getState()

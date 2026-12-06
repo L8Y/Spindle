@@ -9,6 +9,7 @@ import { Room } from "./room/Room";
 import { RoomGuard } from "./components/NeedsWebGL";
 import { Hud } from "./hud/Hud";
 import type { SideId, Track, VinylRecord } from "./types";
+import { initCloud } from "./cloud/cloudStore";
 
 function useDustAndDecks() {
   useEffect(() => {
@@ -184,7 +185,17 @@ function useBlobCleanup() {
   );
 }
 
+/** online mode, when this site has it; a local stand-in for trying it with ?cloud-demo while developing */
+function useCloudStart() {
+  useEffect(() => {
+    if (import.meta.env.DEV && new URLSearchParams(window.location.search).has("cloud-demo")) {
+      void import("./cloud/demoWorld").then((m) => initCloud(m.demoApi()));
+    } else void initCloud();
+  }, []);
+}
+
 export default function App() {
+  useCloudStart();
   useDustAndDecks();
   useDeckLoaders();
   useBlobCleanup();

@@ -11,7 +11,7 @@ Spindle installs as an app from the browser, and the record playing shows in the
 
 Spindle is one record room you walk around in, with a character you move.
 
-- **Pressing table (left)**: drop in a song (mp3, wav, m4a, ogg, flac), pick a vinyl colour and finish, and press it. The puck is heated, pressed, cooled and handed to you.
+- **Pressing table (left)**: a record has a Side A and a Side B with 4 track slots each. Drop songs (mp3, wav, m4a, ogg, flac) into the slots, pick a vinyl colour and finish, and press it. The pressing order on the bench shows which slots are filled and which are free. The puck is heated, pressed, cooled and handed to you.
 - **The wall (ahead)**: every record lives in its sleeve on the shelves. Click one and it flies into your hands.
 - **The console (right)**: up to four turntables. Walk up to one, open the lid and drag the record you're carrying onto the platter.
 - **Cleaning corner (back left)**: the record cleaning machine and brush. Dust builds up over time.
@@ -32,13 +32,21 @@ Music keeps playing while you walk away from a turntable.
 - Dust adds crackle and pops. Take the record to the cleaning corner and brush it on the spinning platter.
 - Any record can go on any turntable.
 
+## Guest mode and online mode
+
+With no account Spindle is in **guest mode**: everything stays in the browser and nothing is sent anywhere.
+
+**Online mode** adds sign-in by emailed link or code (no password), keeps records and songs online so they follow you, and shares playlists by a link friends can open from WhatsApp to join. It runs on a Supabase project; until one is set up the account button just explains guest mode. Setup steps are in [`docs/online-setup.md`](docs/online-setup.md), the tables and sharing rules in [`supabase/migrations`](supabase/migrations), and the code in `src/cloud`.
+
+To try the online screens locally with a stand-in server, run `npm run dev` and open `/?cloud-demo&join=demo-link` (sign-in code `123456`).
+
 ## Layout checks
 
 `src/__tests__/framing.test.ts` projects each station's camera onto laptop, small laptop, upright tablet and phone screens and checks that the station stays inside the free part of the screen, below the top bar, centred, and with the camera inside the room.
 
 ## Stack
 
-React + TypeScript + Vite, React Three Fiber and drei for the 3D room, the Web Audio API for sound and crackle, zustand for state. All saving goes through `src/lib/storage.ts`: today it keeps songs and sleeves in IndexedDB and the library in localStorage, all in the browser with no server, and a server backend (for login and cloud storage) can be plugged in there later. It installs as a PWA, and Capacitor can wrap it for Android later.
+React + TypeScript + Vite, React Three Fiber and drei for the 3D room, the Web Audio API for sound and crackle, zustand for state. All saving in the browser goes through `src/lib/storage.ts` (IndexedDB for songs and sleeves, localStorage for the library). Online mode uses Supabase auth, Postgres and Storage through `src/cloud/api.ts`, and loads only when configured. It installs as a PWA, and Capacitor can wrap it for Android later.
 
 ```bash
 npm install
