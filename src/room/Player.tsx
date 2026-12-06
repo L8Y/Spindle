@@ -95,8 +95,10 @@ export function Player() {
       const dz = n.z - player.z
       const d = Math.hypot(dx, dz)
       if (d < 0.05) {
+        // arrived: stand still on the spot while turning to face it
         player.x = n.x
         player.z = n.z
+        player.speed = 0
         const want = n.h ?? player.h
         const diff = angleDiff(want, player.h)
         player.h += Math.sign(diff) * Math.min(Math.abs(diff), dt * 7)
@@ -116,7 +118,13 @@ export function Player() {
       speed = fwd * WALK_SPEED
     }
 
+    // ease toward the walking speed, but never carry past a spot we're arriving at
     player.speed += (speed - player.speed) * Math.min(1, dt * 10)
+    if (room.nav) {
+      const left = Math.hypot(room.nav.x - player.x, room.nav.z - player.z)
+      if (left < 0.05) player.speed = 0
+      else player.speed = Math.min(player.speed, left / Math.max(dt, 1e-3))
+    }
     const f = forward(player.h)
     const nx = player.x + f.x * player.speed * dt
     const nz = player.z + f.z * player.speed * dt

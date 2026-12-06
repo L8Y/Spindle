@@ -22,6 +22,8 @@ import {
   framePose,
   visibleFov,
   wallPose,
+  wallSlot,
+  WALL_CAPACITY,
   type Pose,
 } from './layout'
 import { player, useRoom } from './roomStore'
@@ -513,7 +515,18 @@ function CameraRig() {
     else if (room.mode === 'clean') pose = CLEAN_POSE
     else if (room.mode === 'deck') pose = deckPose(room.deckIndex)
     else if (room.mode === 'wall') {
-      const x = Math.max(-1.7, Math.min(1.7, player.x))
+      // look where the records are: a short collection sits in the middle of the wall
+      const st = useSpindle.getState()
+      const out = new Set(st.turntables.map((t) => t.recordId))
+      const n = Math.min(WALL_CAPACITY, st.records.filter((r) => !out.has(r.id) && r.id !== st.carrying).length)
+      let lo = 0
+      let hi = 0
+      for (let i = 0; i < n; i++) {
+        const sx = wallSlot(i).x
+        lo = Math.min(lo, sx)
+        hi = Math.max(hi, sx)
+      }
+      const x = Math.max(-1.7, Math.min(1.7, Math.max(lo, Math.min(hi, player.x))))
       pose = wallPose(x)
     }
 
@@ -523,10 +536,13 @@ function CameraRig() {
       goal.current.set(...c)
     } else {
       // over the shoulder, a few steps behind
+      // over the right shoulder, so the character never hides what you're walking toward
       const f = forward(player.h)
+      const r = { x: -f.z, z: f.x }
       const back = W / H < 0.8 ? 3.1 : 2.6
-      goal.current.set(player.x - f.x * back, 1.85, player.z - f.z * back)
-      goalLook.current.set(player.x + f.x * 1.4, 1.05, player.z + f.z * 1.4)
+      const side = W / H < 0.8 ? 0.38 : 0.55
+      goal.current.set(player.x - f.x * back + r.x * side, 1.85, player.z - f.z * back + r.z * side)
+      goalLook.current.set(player.x + f.x * 1.4 + r.x * side, 1.05, player.z + f.z * 1.4 + r.z * side)
     }
     goal.current.x = Math.max(ROOM.minX + 0.15, Math.min(ROOM.maxX - 0.15, goal.current.x))
     goal.current.z = Math.max(ROOM.minZ + 0.15, Math.min(ROOM.maxZ - 0.15, goal.current.z))

@@ -1,3 +1,4 @@
+import type { CoverImage } from '../three/recordTexture'
 import * as THREE from 'three'
 import type { VinylRecord } from '../types'
 
@@ -157,7 +158,7 @@ export function shade(hex: string, amt: number) {
 }
 
 /** sleeve art: the cover if there is one, otherwise a printed jacket in the record's colours */
-export function sleeveCanvas(rec: VinylRecord, cover?: HTMLImageElement) {
+export function sleeveCanvas(rec: VinylRecord, cover?: CoverImage) {
   const { c, g } = canvas(512, 512)
   if (cover) {
     g.drawImage(cover, 0, 0, 512, 512)

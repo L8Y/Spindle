@@ -10,7 +10,10 @@ function rng(seed: number) {
 }
 
 /** Paints the playing surface: colour, finish, grooves and the centre label. */
-export function makeRecordTexture(rec: VinylRecord, cover?: HTMLImageElement) {
+/** cover art, decoded either way the browser allows */
+export type CoverImage = HTMLImageElement | ImageBitmap
+
+export function makeRecordTexture(rec: VinylRecord, cover?: CoverImage) {
   const S = 1024
   const c = document.createElement('canvas')
   c.width = c.height = S

@@ -2,18 +2,28 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import type { VinylRecord } from '../types'
-import { makeRecordTexture } from '../three/recordTexture'
+import { makeRecordTexture, type CoverImage } from '../three/recordTexture'
 import { RECORD_R } from '../three/geometry'
 import { useCover } from '../lib/useCover'
 import { sleeveCanvas } from './textures'
 
-function loadImage(url: string) {
-  return new Promise<HTMLImageElement | undefined>((res) => {
-    const img = new Image()
-    img.onload = () => res(img)
-    img.onerror = () => res(undefined)
-    img.src = url
-  })
+/**
+ * Decode cover art from its blob. A bitmap made straight from the blob is always safe to
+ * paint into a WebGL texture; an <img> of a blob URL can count as another origin inside a
+ * locked-down frame, and then the sleeve came out blank white.
+ */
+async function loadImage(url: string): Promise<CoverImage | undefined> {
+  try {
+    const blob = await (await fetch(url)).blob()
+    return await createImageBitmap(blob)
+  } catch {
+    return new Promise((res) => {
+      const img = new Image()
+      img.onload = () => res(img)
+      img.onerror = () => res(undefined)
+      img.src = url
+    })
+  }
 }
 
 const discCache = new Map<string, THREE.Texture>()
@@ -41,7 +51,7 @@ function useCanvasTex(
   record: VinylRecord | undefined,
   url: string | undefined,
   cache: Map<string, THREE.Texture>,
-  make: (r: VinylRecord, img?: HTMLImageElement) => THREE.Texture,
+  make: (r: VinylRecord, img?: CoverImage) => THREE.Texture,
 ) {
   const key = record ? keyOf(record, url) : ''
   const [tex, setTex] = useState<THREE.Texture | undefined>(() => cache.get(key))
@@ -73,6 +83,8 @@ export function RecordDisc({ rec, tex, dust = 0, glow }: { rec: VinylRecord; tex
         <cylinderGeometry args={[RECORD_R, RECORD_R, 0.0022, 128]} />
         <meshStandardMaterial attach="material-0" color={rec.color} roughness={0.4} transparent={see} opacity={0.88} />
         <meshPhysicalMaterial
+          // a new material when the art arrives: three only adds a map to the shader when it compiles
+          key={tex?.uuid ?? 'plain'}
           attach="material-1"
           map={tex}
           color={tex ? '#ffffff' : rec.color}
@@ -138,7 +150,7 @@ export function Sleeve({ rec, size = 0.315 }: { rec: VinylRecord; size?: number 
       <meshStandardMaterial attach="material-1" color="#cdbd98" />
       <meshStandardMaterial attach="material-2" color="#d9ccb0" />
       <meshStandardMaterial attach="material-3" color="#b9a983" />
-      <meshStandardMaterial attach="material-4" map={tex} color={tex ? '#ffffff' : rec.color} roughness={0.75} />
+      <meshStandardMaterial key={tex?.uuid ?? 'plain'} attach="material-4" map={tex} color={tex ? '#ffffff' : rec.color} roughness={0.75} />
       <meshStandardMaterial attach="material-5" color="#d9ccb0" roughness={0.8} />
     </mesh>
   )

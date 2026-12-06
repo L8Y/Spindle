@@ -9,6 +9,13 @@ createRoot(document.getElementById('root')!).render(
   </StrictMode>,
 )
 
-if ('serviceWorker' in navigator && import.meta.env.PROD) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}))
+// offline support where the browser allows it (a sandboxed frame throws on merely reading serviceWorker)
+if (import.meta.env.PROD) {
+  window.addEventListener('load', () => {
+    try {
+      void navigator.serviceWorker?.register('./sw.js').catch(() => {})
+    } catch {
+      /* not allowed here */
+    }
+  })
 }
