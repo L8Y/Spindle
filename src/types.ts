@@ -17,6 +17,8 @@ export interface VinylRecord {
   dust: number
   pressedAt: number
   plays: number
+  /** the house band's demo pressing, whose sound can be made again if it goes missing */
+  demo?: boolean
 }
 
 export interface Turntable {

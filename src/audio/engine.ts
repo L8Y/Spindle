@@ -11,9 +11,38 @@ let ctx: AudioContext | null = null
 let crackleBuffers: { hiss: AudioBuffer; pops: AudioBuffer } | null = null
 
 export function audioContext() {
-  if (!ctx) ctx = new AudioContext()
-  if (ctx.state === 'suspended') void ctx.resume()
+  if (!ctx) {
+    // iPhones: play through the silent switch, like a music app
+    const nav = navigator as Navigator & { audioSession?: { type: string } }
+    try {
+      if (nav.audioSession) nav.audioSession.type = 'playback'
+    } catch {
+      /* older Safari */
+    }
+    ctx = new AudioContext()
+  }
+  if (ctx.state !== 'running') void ctx.resume().catch(() => {})
   return ctx
+}
+
+/** shown when the browser still won't let a deck make sound */
+let notice: ((text: string) => void) | undefined
+export function onAudioNotice(fn: (text: string) => void) {
+  notice = fn
+}
+
+/**
+ * Browsers (and the frame this page runs in) only let sound start from a tap or a key.
+ * The needle lands a moment after you press Start, so on every tap we wake the audio
+ * and give each loaded deck a silent play, which unlocks it for the needle drop.
+ */
+export function unlockAudio() {
+  audioContext()
+  decks.forEach((d) => d.prime())
+}
+if (typeof window !== 'undefined') {
+  for (const type of ['pointerdown', 'pointerup', 'keydown', 'touchend'] as const)
+    window.addEventListener(type, unlockAudio, { capture: true, passive: true })
 }
 
 function makeCrackle(c: AudioContext) {
@@ -67,6 +96,8 @@ export class DeckEngine {
   private lastProgress = 0
   private listeners = new Set<Listener>()
   private wired = false
+  private primed = false
+  private blockedTold = false
   private music?: GainNode
   private hissGain?: GainNode
   private popGain?: GainNode
@@ -128,8 +159,44 @@ export class DeckEngine {
     this.wired = true
   }
 
+  /** a muted play/pause inside a tap, so a later play() from the needle drop is allowed */
+  prime() {
+    const a = this.audio
+    if (this.primed || !a.src || !a.paused) return
+    this.primed = true
+    a.muted = true
+    const done = () => {
+      this.blockedTold = false
+      if (!this.needleDown) a.pause()
+      a.muted = false
+    }
+    a.play().then(done, () => {
+      a.muted = false
+      this.primed = false
+    })
+  }
+
+  private play() {
+    const a = this.audio
+    if (!a.src) return
+    a.play().then(
+      () => {
+        this.blockedTold = false
+      },
+      (err: unknown) => {
+        if (err instanceof DOMException && err.name === 'AbortError') return
+        this.primed = false
+        if (!this.blockedTold) {
+          this.blockedTold = true
+          notice?.('Your browser held the sound back. Tap anywhere on the page and it will start.')
+        }
+      },
+    )
+  }
+
   load(recordId: string | null, url?: string) {
     this.hardStop()
+    this.primed = false
     this.recordId = recordId
     this.duration = 0
     this.lastProgress = 0
@@ -289,7 +356,7 @@ export class DeckEngine {
       if (eff > 0.08) {
         this.audio.preservesPitch = this.platter > 0.995
         this.audio.playbackRate = Math.max(0.0625, eff)
-        if (this.audio.paused) void this.audio.play().catch(() => {})
+        if (this.audio.paused && !this.blockedTold) this.play()
         if (this.recordId) this.onNeedleTime?.(this.recordId, dt)
       } else if (!this.audio.paused) {
         this.audio.pause()

@@ -14,18 +14,30 @@ export interface SpindleStorage {
   removeItem(key: string): void | Promise<void>
 }
 
+const IDB_TIMEOUT_MS = 1500
+
 /** Browser-only backend: IndexedDB + localStorage, falling back to memory. */
 export function localBrowserStorage(): SpindleStorage {
   const blobs = new Map<string, Blob>()
   const items = new Map<string, string>()
   let idbOk = true
+  // In some embedded frames IndexedDB throws, and in others it never answers at all.
+  // Either way, give up on it quickly and keep everything in memory for this visit.
   const tryIdb = async <T>(fn: () => Promise<T>, fallback: T) => {
-    if (!idbOk) return fallback
+    if (!idbOk || typeof indexedDB === 'undefined') return fallback
+    let timer: ReturnType<typeof setTimeout> | undefined
     try {
-      return await fn()
+      return await Promise.race([
+        fn(),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error('IndexedDB did not answer')), IDB_TIMEOUT_MS)
+        }),
+      ])
     } catch {
       idbOk = false
       return fallback
+    } finally {
+      clearTimeout(timer)
     }
   }
   return {

@@ -160,13 +160,15 @@ export const useSpindle = create<SpindleState>()(
         seeded: s.seeded,
         carrying: s.carrying,
       }),
-      version: 2,
-      // round 2 kept a record "on the desk" beside a deck; now it is simply in your hands
+      version: 3,
+      // round 2 kept a record "on the desk" beside a deck; now it is simply in your hands.
+      // v3: a first visit whose demo pressing never got saved should get one now.
       migrate: (old) => {
-        const o = (old ?? {}) as { turntables?: Turntable[]; carrying?: string | null }
+        const o = (old ?? {}) as { turntables?: Turntable[]; carrying?: string | null; records?: unknown[]; seeded?: boolean }
         const held = o.turntables?.find((t) => t.heldRecordId)?.heldRecordId ?? null
         return {
           ...o,
+          seeded: o.records?.length ? o.seeded : false,
           carrying: o.carrying ?? held,
           turntables: (o.turntables ?? [firstDeck]).slice(0, MAX_TURNTABLES).map((t) => ({ ...t, heldRecordId: null })),
         } as unknown as SpindleState
