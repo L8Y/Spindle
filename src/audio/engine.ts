@@ -98,6 +98,8 @@ export class DeckEngine {
   private wired = false
   private primed = false
   private blockedTold = false
+  /** set just before we pause the sound ourselves, so the pause listener can tell it from the phone's */
+  private ownPause = false
   private music?: GainNode
   private hissGain?: GainNode
   private popGain?: GainNode
@@ -114,6 +116,12 @@ export class DeckEngine {
       this.emit()
     })
     this.audio.addEventListener('ended', () => this.finish())
+    // paused by the phone itself (a call, headphones pulled out, another app's music): lift the
+    // needle instead of fighting to keep playing
+    this.audio.addEventListener('pause', () => {
+      if (this.ownPause) this.ownPause = false
+      else if (this.needleDown && !this.audio.ended) this.pauseInPlace()
+    })
   }
 
   subscribe(fn: Listener) {
@@ -240,6 +248,7 @@ export class DeckEngine {
     if (!this.recordId) return
     this.wire()
     this.motorOn = true
+    this.startedAt = Date.now()
     if (!this.needleDown && !this.dragging && this.pendingDrop === null) {
       const over = overGrooves(this.armAngle)
       const p = over ? progressForAngle(this.armAngle) : 0
@@ -247,6 +256,17 @@ export class DeckEngine {
     }
     this.emit()
   }
+
+  /** the phone's or browser's pause key: lift the needle where it is, so play carries on from there */
+  pauseInPlace() {
+    if (!this.needleDown && this.pendingDrop === null) return
+    this.lift()
+    this.armTarget = this.armAngle
+    this.emit()
+  }
+
+  /** when Start was last pressed, so the media controls follow the deck you used last */
+  startedAt = 0
 
   /** Stop button: lift the needle, return the arm, let the platter coast down. */
   stop() {
@@ -362,6 +382,7 @@ export class DeckEngine {
         if (this.audio.paused && !this.blockedTold) this.play()
         if (this.recordId) this.onNeedleTime?.(this.recordId, dt)
       } else if (!this.audio.paused) {
+        this.ownPause = true
         this.audio.pause()
       }
       this.armAngle = angleForProgress(this.progress)
@@ -463,10 +484,19 @@ export function deck(id: string) {
 export const allDecks = () => decks
 
 let last = performance.now()
-function loop(now: number) {
-  const dt = Math.min(0.1, (now - last) / 1000)
+function step(now: number, cap: number) {
+  const dt = Math.min(cap, (now - last) / 1000)
   last = now
   decks.forEach((d) => d.tick(dt))
+}
+function loop(now: number) {
+  step(now, 0.1)
   requestAnimationFrame(loop)
 }
 requestAnimationFrame(loop)
+// With the screen off or the tab in the background there are no animation frames, but the
+// music keeps playing: keep the decks ticking slowly so a song still ends and play/pause still work.
+if (typeof document !== 'undefined')
+  setInterval(() => {
+    if (document.hidden) step(performance.now(), 1)
+  }, 500)

@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { useSpindle } from "./store";
 import { deck, onAudioNotice } from "./audio/engine";
+import { useMediaSession } from "./audio/mediaSession";
 import { makeDemoCover, makeDemoTrack } from "./audio/demo";
 import { blobUrl, deleteBlob, putBlob, uid } from "./lib/db";
 import { Room } from "./room/Room";
@@ -162,6 +163,7 @@ export default function App() {
   useDustAndDecks();
   useDeckLoaders();
   useBlobCleanup();
+  useMediaSession();
   return (
     <div className="app">
       <Room />

@@ -12,7 +12,7 @@ import { sleeveCanvas } from './textures'
  * paint into a WebGL texture; an <img> of a blob URL can count as another origin inside a
  * locked-down frame, and then the sleeve came out blank white.
  */
-async function loadImage(url: string): Promise<CoverImage | undefined> {
+export async function loadImage(url: string): Promise<CoverImage | undefined> {
   try {
     const blob = await (await fetch(url)).blob()
     return await createImageBitmap(blob)
