@@ -111,6 +111,7 @@ function DeskView({ deckId }: { deckId: string }) {
   const eng = useDeck(deckId)
   const cover = useCover(rec?.coverKey)
   const [brush, setBrush] = useState(false)
+  const [armedRemove, setArmedRemove] = useState(false)
   useTicker(10)
 
   // load the record's audio into this deck
@@ -300,13 +301,16 @@ function DeskView({ deckId }: { deckId: string }) {
             className="btn small ghost danger"
             disabled={eng.motorOn}
             onClick={() => {
-              if (confirm(`Remove the ${t.name} turntable? Its record goes back to the rack.`)) {
-                eng.load(null)
-                removeTurntable(deckId)
+              if (!armedRemove) {
+                setArmedRemove(true)
+                setTimeout(() => setArmedRemove(false), 3000)
+                return
               }
+              eng.load(null)
+              removeTurntable(deckId)
             }}
           >
-            Remove this turntable
+            {armedRemove ? 'Sure? Its record goes back to the rack' : 'Remove this turntable'}
           </button>
         )}
       </div>

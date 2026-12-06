@@ -50,8 +50,13 @@ function Sleeve({ rec }: { rec: VinylRecord }) {
     setView('desk')
   }
 
+  const [armed, setArmed] = useState(false)
   async function remove() {
-    if (!confirm(`Throw away “${rec.title}”? This deletes the song from Spindle.`)) return
+    if (!armed) {
+      setArmed(true)
+      setTimeout(() => setArmed(false), 3000)
+      return
+    }
     if (on) deck(on.id).load(null)
     deleteRecord(rec.id)
     await deleteBlob(rec.audioKey)
@@ -106,11 +111,12 @@ function Sleeve({ rec }: { rec: VinylRecord }) {
           <button className="btn small primary" onClick={take}>
             {on && on.id === target ? 'Go to desk' : turntables.length > 1 ? 'Take it' : `Take to ${turntables[0]?.name}`}
           </button>
-          <button className="btn small ghost icon" title="Throw away" onClick={() => void remove()}>
-            ✕
+          <button className={`btn small ghost ${armed ? 'danger' : 'icon'}`} title="Throw away" onClick={() => void remove()}>
+            {armed ? 'Sure? Tap again' : '✕'}
           </button>
         </div>
       </div>
     </article>
   )
 }
+

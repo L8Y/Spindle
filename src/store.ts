@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { persist } from 'zustand/middleware'
+import { createJSONStorage, persist } from 'zustand/middleware'
 import type { Turntable, TurntableBody, View, VinylRecord } from './types'
 import { uid } from './lib/db'
 
@@ -32,6 +32,31 @@ interface SpindleState {
   dismissToast: (id: number) => void
   markSeen: () => void
   markSeeded: () => void
+}
+
+const mem = new Map<string, string>()
+const safeStorage = {
+  getItem: (k: string) => {
+    try {
+      return localStorage.getItem(k)
+    } catch {
+      return mem.get(k) ?? null
+    }
+  },
+  setItem: (k: string, v: string) => {
+    try {
+      localStorage.setItem(k, v)
+    } catch {
+      mem.set(k, v)
+    }
+  },
+  removeItem: (k: string) => {
+    try {
+      localStorage.removeItem(k)
+    } catch {
+      mem.delete(k)
+    }
+  },
 }
 
 const firstDeck: Turntable = { id: 'deck-1', name: 'Living room', body: 'walnut', recordId: null, lidOpen: false }
@@ -99,6 +124,7 @@ export const useSpindle = create<SpindleState>()(
     }),
     {
       name: 'spindle',
+      storage: createJSONStorage(() => safeStorage),
       partialize: (s) => ({
         records: s.records,
         turntables: s.turntables,

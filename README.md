@@ -1,32 +1,29 @@
-# React + TypeScript + Vite
+# Spindle
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+A digital vinyl turntable. Press your own songs into records, keep them on a wall, and play them on 3D turntables.
 
-Currently, two official plugins are available:
+## The flow
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+1. **Pressing plant**: drop in a song (mp3, wav, m4a, ogg, flac). Title, artist and cover art are read from the file's tags when present.
+2. **Colour**: pick a vinyl colour and finish (solid, translucent, marble, splatter).
+3. **Stamp it**: the puck is heated, pressed, cooled and trimmed, with your cover as the centre label.
+4. **The wall**: every record lives in its sleeve on the shelves. Dust builds up over time.
+5. **Turntables**: take a record to any turntable desk, open the dust cover, place it, brush it clean, and play.
 
-## React Compiler
+## Playing rules
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+- There is no skip button. Speed is 1x, 2x or 3x.
+- Press **Start** and the arm cues itself onto the lead-in, or drag the tonearm by hand and let go over the grooves to drop the needle anywhere.
+- The platter spins up and coasts down, and the pitch bends with it.
+- Dust adds crackle and pops. Pick up the brush and sweep it across the record, or hold it on a spinning record.
+- Add as many turntables as you like; any record can go on any turntable.
 
-## Expanding the Oxlint configuration
+## Stack
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
+React + TypeScript + Vite, React Three Fiber and drei for the 3D desk, the Web Audio API for sound and crackle, IndexedDB (idb-keyval) for songs and sleeves, zustand for state. Everything stays in the browser; there is no server. It installs as a PWA, and Capacitor can wrap it for Android later.
 
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+npm install
+npm run dev
+npm test
 ```
-
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.

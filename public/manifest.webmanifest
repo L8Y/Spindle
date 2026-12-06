@@ -2,9 +2,9 @@
   "name": "Spindle",
   "short_name": "Spindle",
   "description": "Press your own records, keep them on a wall, and play them on 3D turntables.",
-  "start_url": "/",
+  "start_url": "./",
   "display": "standalone",
   "background_color": "#120e0b",
   "theme_color": "#120e0b",
-  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+  "icons": [{ "src": "./favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
 }
