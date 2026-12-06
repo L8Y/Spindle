@@ -19,3 +19,6 @@ export const BUCKET = 'songs'
 
 /** a build for trying online mode with pretend people (VITE_DEMO=1); it never talks to Supabase */
 export const demoBuild = import.meta.env.VITE_DEMO === '1'
+
+/** who runs the invite list in that demo build (VITE_DEMO_ADMIN, kept out of the code) */
+export const demoAdmin = ((import.meta.env.VITE_DEMO_ADMIN as string | undefined) || 'you@example.com').trim().toLowerCase()

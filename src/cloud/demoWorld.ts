@@ -2,6 +2,7 @@
 // or /?cloud-demo&join=demo-link), and for a VITE_DEMO=1 build. Never part of the live site.
 import { demoLength, makeDemoTrack } from '../audio/demo'
 import { memoryApi, memoryWorld } from './memoryApi'
+import { demoAdmin } from './config'
 
 export function demoApi() {
   const w = memoryWorld()
@@ -29,11 +30,11 @@ export function demoApi() {
     records: [{ recordId: 'rec-monsoon', addedBy: asha.id }],
   })
   w.invites.set('demo-link', { playlistId: 'pl-demo', revoked: false })
-  // sign-in is invite only: you@example.com is invited and runs the list, anyone else is turned away
-  const me = { id: 'user-you', email: 'you@example.com', name: 'you' }
+  // sign-in is invite only: the demo admin (you@example.com unless VITE_DEMO_ADMIN says otherwise) is invited and runs the list, anyone else is turned away
+  const me = { id: 'user-you', email: demoAdmin, name: demoAdmin.split('@')[0] }
   w.users.set(me.id, me)
   w.admins.add(me.id)
-  w.inviteList = new Set(['asha@example.com', 'you@example.com', 'ravi@example.com'])
+  w.inviteList = new Set(['asha@example.com', demoAdmin, 'ravi@example.com'])
   // someone already waiting for your yes
   w.requests.set('kiran@example.com', { name: 'Kiran', note: 'We met at the record fair in Bandra', at: new Date().toISOString(), declined: false })
   // every "emailed" code is 123456 here

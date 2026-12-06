@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { approvedMessage, inviteMessage, useCloud } from '../cloud/cloudStore'
 import { useLibrary } from '../library/libraryStore'
 import { useSpindle } from '../store'
-import { demoBuild } from '../cloud/config'
+import { demoAdmin, demoBuild } from '../cloud/config'
 import { sidesSummary } from '../lib/sides'
 import type { CloudPlaylist } from '../cloud/api'
 
@@ -178,7 +178,7 @@ function SignIn() {
       <p className="fine">Use the email you were invited with. No password.</p>
       {demoBuild && (
         <p className="fine demo-hint" data-testid="demo-hint">
-          Demo: <b>you@example.com</b> is the admin, and every code is <b>123456</b>. Any other email isn’t invited.
+          Demo: <b>{demoAdmin}</b> is the admin, and every code is <b>123456</b>. Any other email isn’t invited.
         </p>
       )}
     </div>
