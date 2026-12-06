@@ -195,6 +195,8 @@ export class DeckEngine {
   }
 
   load(recordId: string | null, url?: string) {
+    // Start may be pressed the moment a record lands, before its sound has loaded: keep that wish
+    const wanted = !!recordId && !!url && this.recordId === recordId && (this.motorOn || this.pendingDrop !== null)
     this.hardStop()
     this.primed = false
     this.recordId = recordId
@@ -206,6 +208,7 @@ export class DeckEngine {
     } else {
       this.audio.removeAttribute('src')
     }
+    if (wanted) this.start()
     this.emit()
   }
 
