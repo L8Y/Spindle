@@ -16,3 +16,6 @@ export const cloudConfigured = () => !!(cloudConfig.url && cloudConfig.anonKey)
 
 /** the private bucket that holds song files and sleeves */
 export const BUCKET = 'songs'
+
+/** a build for trying online mode with pretend people (VITE_DEMO=1); it never talks to Supabase */
+export const demoBuild = import.meta.env.VITE_DEMO === '1'

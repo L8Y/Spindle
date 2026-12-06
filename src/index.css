@@ -483,3 +483,6 @@ div.prompt { padding: 0 16px; cursor: default; pointer-events: none; }
 .request-who q { margin-top: 4px; color: var(--chalk); font: italic 14px var(--serif); opacity: 0.9; }
 .request-acts { display: flex; gap: 8px; }
 .join-card .note b { font: 700 14px var(--sans); color: var(--chalk); word-break: break-all; }
+
+.demo-hint { color: var(--chalk); }
+.demo-hint b { font-weight: 700; }

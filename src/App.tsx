@@ -187,10 +187,10 @@ function useBlobCleanup() {
   );
 }
 
-/** online mode, when this site has it; a local stand-in for trying it with ?cloud-demo while developing */
+/** online mode, when this site has it; a local stand-in for trying it (?cloud-demo while developing, or a VITE_DEMO=1 build) */
 function useCloudStart() {
   useEffect(() => {
-    if (import.meta.env.DEV && new URLSearchParams(window.location.search).has("cloud-demo")) {
+    if (import.meta.env.VITE_DEMO === "1" || (import.meta.env.DEV && new URLSearchParams(window.location.search).has("cloud-demo"))) {
       void import("./cloud/demoWorld").then((m) => initCloud(m.demoApi()));
     } else void initCloud();
   }, []);

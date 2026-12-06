@@ -1,5 +1,5 @@
 // Only for trying online mode while developing (npm run dev, then open /?cloud-demo,
-// or /?cloud-demo&join=demo-link). Never part of the built site.
+// or /?cloud-demo&join=demo-link), and for a VITE_DEMO=1 build. Never part of the live site.
 import { demoLength, makeDemoTrack } from '../audio/demo'
 import { memoryApi, memoryWorld } from './memoryApi'
 
