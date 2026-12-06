@@ -35,6 +35,8 @@ export function CloudSheet() {
   const status = useCloud((s) => s.status)
   const busy = useCloud((s) => s.busy)
   const error = useCloud((s) => s.error)
+  const choosePassword = useCloud((s) => s.choosePassword)
+  const user = useCloud((s) => s.user)
   useEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && useCloud.getState().setOpen(false)
@@ -46,7 +48,7 @@ export function CloudSheet() {
     <div className="sheet-backdrop" onClick={() => useCloud.getState().setOpen(false)}>
       <aside className="panel cloud-sheet" aria-label="Account and playlists" onClick={(e) => e.stopPropagation()}>
         <header className="panel-head">
-          <h2>{status === 'signed-in' ? 'Your playlists' : 'Guest mode'}</h2>
+          <h2>{status === 'signed-in' ? (choosePassword ? 'Welcome in' : 'Your playlists') : 'Sign in'}</h2>
           <button className="btn small ghost" onClick={() => useCloud.getState().setOpen(false)}>
             Close
           </button>
@@ -56,7 +58,8 @@ export function CloudSheet() {
           {status === 'off' && <OffNote />}
           {status === 'starting' && <p className="note">Checking your account…</p>}
           {status === 'guest' && <SignIn />}
-          {status === 'signed-in' && <SignedIn />}
+          {status === 'signed-in' && choosePassword && user && <ChoosePassword email={user.email} />}
+          {status === 'signed-in' && !choosePassword && <SignedIn />}
           {busy && (
             <p className="cloud-busy" role="status">
               <span className="spin-dot" aria-hidden /> {busy}
@@ -93,10 +96,11 @@ function SignIn() {
   const busy = useCloud((s) => s.busy)
   const notInvited = useCloud((s) => s.notInvited)
   const requested = useCloud((s) => s.requestSentFor)
+  const [mode, setMode] = useState<'password' | 'code'>('password')
   const [email, setEmail] = useState('')
   const [code, setCode] = useState('')
   const [password, setPassword] = useState('')
-  if (notInvited) return <AskToJoin email={notInvited} />
+  if (notInvited !== null) return <AskToJoin email={notInvited} />
   if (requested)
     return (
       <div className="stack" data-testid="request-sent">
@@ -114,14 +118,17 @@ function SignIn() {
         </button>
       </div>
     )
+
+  // step 2 of the code sign-in: type what we emailed
   if (sent)
     return (
-      <div className="stack">
+      <div className="stack" data-testid="code-step">
+        <h3 className="sheet-h">Type your code</h3>
         <p className="note">
-          We emailed a sign-in link to <b>{sent}</b>. Open it on this device, or type the code from the email here.
+          We emailed a sign-in code to <b>{sent}</b>. Type it here.
         </p>
         <form
-          className="inline-form"
+          className="stack"
           onSubmit={(e) => {
             e.preventDefault()
             void useCloud.getState().verifyCode(code)
@@ -140,34 +147,79 @@ function SignIn() {
             Sign in
           </button>
         </form>
-        <button className="btn ghost small" onClick={() => useCloud.setState({ linkSentTo: null })}>
-          Use another email
+        <button
+          className="btn ghost small"
+          onClick={() => {
+            setCode('')
+            useCloud.setState({ linkSentTo: null, error: null })
+          }}
+        >
+          Back
         </button>
       </div>
     )
+
+  // step 1 of the code sign-in: for the first time, or a forgotten password
+  if (mode === 'code')
+    return (
+      <div className="stack" data-testid="get-code">
+        <h3 className="sheet-h">Get a sign-in code</h3>
+        <p className="note">
+          For your first sign-in, or if you forgot your password. We’ll email you a code, and you choose a password right
+          after.
+        </p>
+        <form
+          className="stack"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void useCloud.getState().sendLink(email)
+          }}
+        >
+          <label className="field">
+            <span>Your email</span>
+            <input
+              type="email"
+              autoComplete="email"
+              placeholder="you@example.com"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+          </label>
+          <button className="btn primary" disabled={!email.trim() || !!busy}>
+            Email me a code
+          </button>
+        </form>
+        <button
+          className="btn ghost small"
+          onClick={() => {
+            setMode('password')
+            useCloud.setState({ error: null })
+          }}
+        >
+          Back to sign in
+        </button>
+        <DemoHint />
+      </div>
+    )
+
+  // the everyday way in: email and password
   return (
-    <div className="stack">
+    <div className="stack" data-testid="sign-in">
       <p className="note">
-        Signing in is <b>invite only</b> for now. Invited people keep their songs online and share playlists with
-        friends by link.
+        Spindle sign-in is <b>invite only</b>. Signed in, your songs stay online and you can share playlists by link.
       </p>
-      <p className="note">
-        Not invited? Spindle is all yours as a guest: point it at your music and your songs land on the wall as records.
-      </p>
-      <PlayOwnMusic />
       <form
         className="stack"
         onSubmit={(e) => {
           e.preventDefault()
-          if (password) void useCloud.getState().signInWithPassword(email, password)
-          else void useCloud.getState().sendLink(email)
+          void useCloud.getState().signInWithPassword(email, password)
         }}
       >
         <label className="field">
-          <span>Your email</span>
+          <span>Email</span>
           <input
             type="email"
-            autoComplete="email"
+            autoComplete="username"
             placeholder="you@example.com"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
@@ -178,43 +230,84 @@ function SignIn() {
           <input
             type="password"
             autoComplete="current-password"
-            placeholder="Only if you’ve set one"
+            placeholder="Your password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
           />
         </label>
-        {password ? (
-          <>
-            <button className="btn primary" disabled={!email.trim() || !!busy}>
-              Sign in
-            </button>
-            <button
-              type="button"
-              className="btn ghost small"
-              disabled={!email.trim() || !!busy}
-              onClick={() => {
-                setPassword('')
-                void useCloud.getState().sendLink(email)
-              }}
-            >
-              Email me a link instead
-            </button>
-          </>
-        ) : (
-          <button className="btn primary" disabled={!email.trim() || !!busy}>
-            Email me a sign-in link
-          </button>
-        )}
+        <button className="btn primary" disabled={!email.trim() || !password || !!busy}>
+          Sign in
+        </button>
       </form>
-      <p className="fine">
-        Use the email you were invited with. No password yet? Sign in with an email link once, then set one in your
-        account.
-      </p>
-      {demoBuild && (
-        <p className="fine demo-hint" data-testid="demo-hint">
-          Demo: <b>{demoAdmin}</b> is the admin, and every code is <b>123456</b>. Any other email isn’t invited.
+      <button
+        className="btn ghost small"
+        onClick={() => {
+          setMode('code')
+          setPassword('')
+          useCloud.setState({ error: null })
+        }}
+      >
+        First time, or forgot your password?
+      </button>
+      <div className="or-line" aria-hidden>
+        <span>not invited yet?</span>
+      </div>
+      <button className="btn" onClick={() => useCloud.getState().startAskToJoin()}>
+        Ask to join
+      </button>
+      <PlayOwnMusic />
+      <DemoHint />
+    </div>
+  )
+}
+
+function DemoHint() {
+  if (!demoBuild) return null
+  return (
+    <p className="fine demo-hint" data-testid="demo-hint">
+      Demo: <b>{demoAdmin}</b> is the admin, and every code is <b>123456</b>. Any other email isn’t invited.
+    </p>
+  )
+}
+
+/** right after a code sign-in: choose a password so next time is just email and password */
+function ChoosePassword({ email }: { email: string }) {
+  const busy = useCloud((s) => s.busy)
+  const [password, setPassword] = useState('')
+  return (
+    <div className="stack" data-testid="choose-password">
+      <div className="join-card">
+        <small>You’re signed in</small>
+        <b>Choose a password</b>
+        <p className="note">
+          Next time, sign in with <b>{email}</b> and this password. No code needed.
         </p>
-      )}
+      </div>
+      <form
+        className="stack"
+        onSubmit={(e) => {
+          e.preventDefault()
+          void useCloud.getState().setPassword(password)
+        }}
+      >
+        <input type="email" autoComplete="username" value={email} readOnly hidden />
+        <label className="field">
+          <span>New password</span>
+          <input
+            type="password"
+            autoComplete="new-password"
+            placeholder="8 or more characters"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+        </label>
+        <button className="btn primary" disabled={password.length < 8 || !!busy}>
+          Save password
+        </button>
+      </form>
+      <button className="btn ghost small" onClick={() => useCloud.getState().skipPassword()}>
+        Skip for now
+      </button>
     </div>
   )
 }
@@ -236,6 +329,7 @@ function PlayOwnMusic() {
 /** turned away at sign-in: ask whoever runs Spindle for a place */
 function AskToJoin({ email }: { email: string }) {
   const busy = useCloud((s) => s.busy)
+  const [typed, setTyped] = useState('')
   const [name, setName] = useState('')
   const [note, setNote] = useState('')
   return (
@@ -244,16 +338,33 @@ function AskToJoin({ email }: { email: string }) {
       data-testid="ask-to-join"
       onSubmit={(e) => {
         e.preventDefault()
-        void useCloud.getState().askToJoin(name, note)
+        void useCloud.getState().askToJoin(name, note, typed)
       }}
     >
       <div className="join-card">
         <small>Invite only</small>
-        <b>You’re not on the list yet</b>
+        <b>{email ? 'You’re not on the list yet' : 'Ask to join Spindle'}</b>
         <p className="note">
-          <b>{email}</b> can’t sign in yet. Ask to join, and whoever runs Spindle can let you in.
+          {email ? (
+            <>
+              <b>{email}</b> can’t sign in yet.{' '}
+            </>
+          ) : null}
+          Ask to join, and whoever runs Spindle can let you in.
         </p>
       </div>
+      {!email && (
+        <label className="field">
+          <span>Your email</span>
+          <input
+            type="email"
+            autoComplete="email"
+            placeholder="you@example.com"
+            value={typed}
+            onChange={(e) => setTyped(e.target.value)}
+          />
+        </label>
+      )}
       <label className="field">
         <span>Your name</span>
         <input
@@ -274,11 +385,11 @@ function AskToJoin({ email }: { email: string }) {
           onChange={(e) => setNote(e.target.value)}
         />
       </label>
-      <button className="btn primary" disabled={!name.trim() || !!busy}>
+      <button className="btn primary" disabled={!name.trim() || (!email && !typed.trim()) || !!busy}>
         Ask to join
       </button>
       <button type="button" className="btn ghost small" onClick={() => useCloud.getState().startOver()}>
-        Use another email
+        {email ? 'Use another email' : 'Back to sign in'}
       </button>
       <p className="fine">Only your email, name and note are sent, and only the person who runs Spindle sees them.</p>
       <PlayOwnMusic />

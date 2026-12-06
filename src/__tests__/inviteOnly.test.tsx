@@ -12,6 +12,7 @@ const settle = () => act(async () => void (await new Promise((r) => setTimeout(r
 async function signIn(email: string) {
   await act(() => useCloud.getState().sendLink(email))
   await act(() => useCloud.getState().verifyCode('123456'))
+  if (useCloud.getState().choosePassword) act(() => useCloud.getState().skipPassword())
   await settle()
 }
 
@@ -86,8 +87,9 @@ describe('invite-only sign-in', () => {
     await act(() => initCloud(memoryApi(world)))
     useCloud.getState().setOpen(true)
     render(<CloudSheet />)
+    fireEvent.click(screen.getByText('First time, or forgot your password?'))
     fireEvent.change(screen.getByPlaceholderText('you@example.com'), { target: { value: 'meera@example.com' } })
-    await act(async () => fireEvent.click(screen.getByText('Email me a sign-in link')))
+    await act(async () => fireEvent.click(screen.getByText('Email me a code')))
     await settle()
     expect(screen.getByTestId('ask-to-join').textContent).toContain('meera@example.com')
     fireEvent.change(screen.getByLabelText('Your name'), { target: { value: 'Meera' } })

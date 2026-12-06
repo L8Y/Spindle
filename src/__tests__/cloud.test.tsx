@@ -78,14 +78,18 @@ describe('online mode', () => {
     // nothing of Asha's is readable before he joins
     expect(useSpindle.getState().records).toHaveLength(0)
 
+    fireEvent.click(screen.getByText('First time, or forgot your password?'))
     fireEvent.change(screen.getByPlaceholderText('you@example.com'), { target: { value: 'bala@example.com' } })
-    await act(async () => fireEvent.click(screen.getByText('Email me a sign-in link')))
+    await act(async () => fireEvent.click(screen.getByText('Email me a code')))
     fireEvent.change(screen.getByLabelText('Code from the email'), { target: { value: '123456' } })
-    await act(async () => fireEvent.click(screen.getByText('Sign in')))
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Sign in' })))
     await settle()
     expect(useCloud.getState().status).toBe('signed-in')
     await act(async () => fireEvent.click(screen.getByText('Join the playlist')))
     await settle()
+    // he can choose a password now or later
+    expect(screen.getByTestId('choose-password')).toBeTruthy()
+    fireEvent.click(screen.getByText('Skip for now'))
 
     // her record is on his wall, marked as hers, and its song comes down when played
     const got = useSpindle.getState().records.find((r) => r.id === 'rec-1')

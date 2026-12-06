@@ -29,17 +29,20 @@ describe('password sign-in', () => {
     await settle()
     expect(useCloud.getState().status).toBe('signed-in')
 
-    // set one from the account sheet
+    // straight after the code, Spindle asks for a password
+    expect(useCloud.getState().choosePassword).toBe(true)
     act(() => useCloud.getState().setOpen(true))
     render(<CloudSheet />)
     const box = await screen.findByLabelText('New password')
     fireEvent.change(box, { target: { value: 'short' } })
-    expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true)
+    expect((screen.getByRole('button', { name: 'Save password' }) as HTMLButtonElement).disabled).toBe(true)
     fireEvent.change(box, { target: { value: 'turntable-42' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save password' }))
     await settle()
     expect(world.passwords.get('you@example.com')).toBe('turntable-42')
     expect(useCloud.getState().error).toBeNull()
+    expect(screen.queryByTestId('choose-password')).toBeNull()
+    expect(screen.getByTestId('password-form')).toBeTruthy()
 
     await act(() => useCloud.getState().signOut())
     await settle()
@@ -47,11 +50,11 @@ describe('password sign-in', () => {
 
     // wrong password, then the right one, through the sign-in form
     fireEvent.change(screen.getByPlaceholderText('you@example.com'), { target: { value: 'You@Example.com' } })
-    fireEvent.change(screen.getByPlaceholderText('Only if you’ve set one'), { target: { value: 'nope-nope' } })
+    fireEvent.change(screen.getByPlaceholderText('Your password'), { target: { value: 'nope-nope' } })
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
     await settle()
     expect(useCloud.getState().status).not.toBe('signed-in')
-    fireEvent.change(screen.getByPlaceholderText('Only if you’ve set one'), { target: { value: 'turntable-42' } })
+    fireEvent.change(screen.getByPlaceholderText('Your password'), { target: { value: 'turntable-42' } })
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
     await settle()
     expect(useCloud.getState().status).toBe('signed-in')

@@ -486,3 +486,5 @@ div.prompt { padding: 0 16px; cursor: default; pointer-events: none; }
 
 .demo-hint { color: var(--chalk); }
 .demo-hint b { font-weight: 700; }
+.or-line { display: flex; align-items: center; gap: 10px; color: var(--ink-2); font-size: 12px; opacity: 0.85; margin: 4px 0 -2px; }
+.or-line::before, .or-line::after { content: ''; flex: 1; height: 1px; background: currentColor; opacity: 0.35; }

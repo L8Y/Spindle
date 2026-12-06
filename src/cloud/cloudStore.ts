@@ -29,8 +29,10 @@ interface CloudState {
   people: PersonInvite[]
   /** people who asked to join, for admins */
   requests: AccessRequest[]
-  /** the email that just tried to sign in without being on the list */
+  /** the email that just tried to sign in without being on the list ('' when asking without trying first) */
   notInvited: string | null
+  /** just signed in with an emailed code: offer to choose a password */
+  choosePassword: boolean
   /** the email we've sent a request to join for */
   requestSentFor: string | null
 
@@ -56,7 +58,10 @@ interface CloudState {
   invitePerson: (email: string) => Promise<boolean>
   uninvitePerson: (email: string) => Promise<void>
   /** after being turned away: ask the admin to let this email in */
-  askToJoin: (name: string, note: string) => Promise<void>
+  askToJoin: (name: string, note: string, email?: string) => Promise<void>
+  /** open the ask-to-join form without trying to sign in first */
+  startAskToJoin: () => void
+  skipPassword: () => void
   approveRequest: (email: string) => Promise<boolean>
   declineRequest: (email: string) => Promise<void>
   /** back to the plain sign-in form */
@@ -133,6 +138,7 @@ export const useCloud = create<CloudState>()((set, get) => {
     people: [],
     requests: [],
     notInvited: null,
+    choosePassword: false,
     requestSentFor: null,
 
     setOpen: (open) => set({ open, error: null }),
@@ -140,7 +146,7 @@ export const useCloud = create<CloudState>()((set, get) => {
     async sendLink(email) {
       const clean = email.trim().toLowerCase()
       if (!/^\S+@\S+\.\S+$/.test(clean)) return set({ error: 'That email address doesn’t look right.' })
-      const ok = await run('Sending your sign-in email…', async (a) => {
+      const ok = await run('Emailing you a code…', async (a) => {
         await a.sendSignInLink(clean, returnAddress())
         return true
       })
@@ -148,9 +154,9 @@ export const useCloud = create<CloudState>()((set, get) => {
       // not on the list: offer to ask for a place instead of just saying no
       else if (get().error === NOT_INVITED) set({ error: null, notInvited: clean })
     },
-    async askToJoin(name, note) {
-      const email = get().notInvited
-      if (!email) return
+    async askToJoin(name, note, typed) {
+      const email = (get().notInvited || typed || '').trim().toLowerCase()
+      if (!/^\S+@\S+\.\S+$/.test(email)) return set({ error: 'That email address doesn’t look right.' })
       const ok = await run('Sending your request…', async (a) => {
         await a.requestAccess(email, name.trim(), note.trim())
         return true
@@ -158,10 +164,16 @@ export const useCloud = create<CloudState>()((set, get) => {
       if (ok) set({ notInvited: null, requestSentFor: email })
     },
     startOver: () => set({ notInvited: null, requestSentFor: null, linkSentTo: null, error: null }),
+    startAskToJoin: () => set({ notInvited: '', requestSentFor: null, linkSentTo: null, error: null }),
+    skipPassword: () => set({ choosePassword: false }),
     async verifyCode(code) {
       const email = get().linkSentTo
       if (!email) return
-      await run('Signing you in…', (a) => a.verifyCode(email, code.replace(/\s+/g, '')))
+      const ok = await run('Signing you in…', async (a) => {
+        await a.verifyCode(email, code.replace(/\s+/g, ''))
+        return true
+      })
+      if (ok) set({ choosePassword: true })
     },
     async signInWithPassword(email, password) {
       const clean = email.trim().toLowerCase()
@@ -178,7 +190,10 @@ export const useCloud = create<CloudState>()((set, get) => {
         await a.setPassword(password)
         return true
       })
-      if (ok) toast('Password saved. Next time, sign in with your email and password.')
+      if (ok) {
+        set({ choosePassword: false })
+        toast('Password saved. Next time, sign in with your email and password.')
+      }
       return !!ok
     },
     async signOut() {
@@ -479,7 +494,7 @@ function watchWall() {
 async function onUser(u: CloudUser | null, initial = false) {
   const was = useCloud.getState().user
   if (u?.id === was?.id && u?.name === was?.name) return
-  useCloud.setState({ user: u, status: u ? 'signed-in' : 'guest', linkSentTo: u ? null : useCloud.getState().linkSentTo })
+  useCloud.setState({ user: u, status: u ? 'signed-in' : 'guest', linkSentTo: u ? null : useCloud.getState().linkSentTo, choosePassword: u ? useCloud.getState().choosePassword : false })
   if (u && u.id !== was?.id) {
     const admin = api ? await api.amAdmin().catch(() => false) : false
     useCloud.setState({ admin, people: [], requests: [] })
@@ -551,5 +566,5 @@ export function resetCloud() {
   unsubWall?.()
   unsubWall = null
   setCloudFetch(null)
-  useCloud.setState({ status: 'starting', user: null, playlists: [], open: false, joinToken: null, invite: null, linkSentTo: null, busy: null, error: null, admin: false, people: [], requests: [], notInvited: null, requestSentFor: null })
+  useCloud.setState({ status: 'starting', user: null, playlists: [], open: false, joinToken: null, invite: null, linkSentTo: null, busy: null, error: null, admin: false, people: [], requests: [], notInvited: null, choosePassword: false, requestSentFor: null })
 }
