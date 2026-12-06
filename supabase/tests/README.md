@@ -16,3 +16,9 @@ psql -d spindle_rls -f sharing_rules.sql
 
 Every `NOTICE ... : ok` line is a blocked action that should be blocked, and the
 counts in each row's label are what that person should see.
+
+`invite_only.sql` checks the invite list: a stranger can't make an account, an
+admin's invite lets that email in, and nobody else can read or change the list
+or make themselves an admin. Load the stub and all three migrations first, in
+date order. Run `sharing_rules.sql` before the invite-only migration, since it
+makes accounts nobody invited.

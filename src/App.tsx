@@ -10,6 +10,7 @@ import { RoomGuard } from "./components/NeedsWebGL";
 import { Hud } from "./hud/Hud";
 import type { SideId, Track, VinylRecord } from "./types";
 import { initCloud } from "./cloud/cloudStore";
+import { isLibraryKey } from "./library/libraryStore";
 
 function useDustAndDecks() {
   useEffect(() => {
@@ -177,8 +178,9 @@ function useBlobCleanup() {
         const left = new Set(s.records.map((r) => r.id));
         for (const r of prev.records)
           if (!left.has(r.id)) {
-            for (const tr of allTracks(r)) void deleteBlob(tr.audioKey);
-            if (r.coverKey) void deleteBlob(r.coverKey);
+            // songs from "Your music" stay: they can go back on the wall later
+            for (const tr of allTracks(r)) if (!isLibraryKey(tr.audioKey)) void deleteBlob(tr.audioKey);
+            if (r.coverKey && !isLibraryKey(r.coverKey)) void deleteBlob(r.coverKey);
           }
       }),
     [],

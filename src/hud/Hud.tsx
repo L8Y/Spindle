@@ -1,3 +1,4 @@
+import { LibraryButton, LibrarySheet } from './LibrarySheet'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useSpindle } from '../store'
 import { useRoom, type Mode } from '../room/roomStore'
@@ -75,6 +76,7 @@ export function Hud() {
       <Dock />
       <Help />
       <CloudSheet />
+      <LibrarySheet />
     </div>
   )
 }
@@ -106,6 +108,7 @@ function Brand() {
         <small>THE RECORD ROOM</small>
       </span>
       {playing && <em className="onair">on air</em>}
+      <LibraryButton />
       <AccountButton />
     </div>
   )

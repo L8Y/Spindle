@@ -29,6 +29,11 @@ export function demoApi() {
     records: [{ recordId: 'rec-monsoon', addedBy: asha.id }],
   })
   w.invites.set('demo-link', { playlistId: 'pl-demo', revoked: false })
+  // sign-in is invite only: you@example.com is invited and runs the list, anyone else is turned away
+  const me = { id: 'user-you', email: 'you@example.com', name: 'you' }
+  w.users.set(me.id, me)
+  w.admins.add(me.id)
+  w.inviteList = new Set(['asha@example.com', 'you@example.com', 'ravi@example.com'])
   // every "emailed" code is 123456 here
   return memoryApi(w)
 }

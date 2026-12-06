@@ -52,6 +52,12 @@ export interface InvitePreview {
   records: number
 }
 
+/** an email on the invite list, and whether they've signed up yet */
+export interface PersonInvite {
+  email: string
+  joined: boolean
+}
+
 export interface CloudApi {
   currentUser(): Promise<CloudUser | null>
   onUserChange(cb: (u: CloudUser | null) => void): () => void
@@ -79,12 +85,23 @@ export interface CloudApi {
   makeInvite(playlistId: string): Promise<string>
   previewInvite(token: string): Promise<InvitePreview | null>
   joinPlaylist(token: string): Promise<string>
+
+  /** sign-in is invite only; admins keep the list */
+  amAdmin(): Promise<boolean>
+  invitedPeople(): Promise<PersonInvite[]>
+  invitePerson(email: string): Promise<void>
+  uninvitePerson(email: string): Promise<void>
 }
+
+/** what to say when an email that isn't on the invite list tries to sign in */
+export const NOT_INVITED =
+  'Spindle sign-in is invite only for now, and that email isn’t on the list. Ask whoever runs Spindle to invite you.'
 
 /** turn whatever a call threw into one plain sentence */
 export function plainError(e: unknown): string {
   const msg =
     e && typeof e === 'object' && 'message' in e ? String((e as { message: unknown }).message) : String(e ?? '')
+  if (/invite only|not on the invite list|database error saving new user|signups? not allowed/i.test(msg)) return NOT_INVITED
   if (/failed to fetch|network/i.test(msg)) return 'Couldn’t reach the server. Check your connection and try again.'
   if (/rate limit|too many/i.test(msg)) return 'Too many sign-in emails just now. Wait a few minutes, then try again.'
   if (/expired|invalid.*(otp|token)|token.*(invalid|expired)/i.test(msg))

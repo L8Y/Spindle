@@ -34,11 +34,11 @@ Music keeps playing while you walk away from a turntable.
 
 ## Guest mode and online mode
 
-With no account Spindle is in **guest mode**: everything stays in the browser and nothing is sent anywhere.
+With no account Spindle is in **guest mode**: everything stays in the browser and nothing is sent anywhere. **My music** (top bar) points Spindle at a music folder or song files on the device. New songs either go on the wall by themselves, grouped into records of up to eight by album or folder with their cover art, or wait to be ticked and pressed by hand at the pressing table. The code is in `src/library`.
 
-**Online mode** adds sign-in by emailed link or code (no password), keeps records and songs online so they follow you, and shares playlists by a link friends can open from WhatsApp to join. It runs on a Supabase project; until one is set up the account button just explains guest mode. Setup steps are in [`docs/online-setup.md`](docs/online-setup.md), the tables and sharing rules in [`supabase/migrations`](supabase/migrations), and the code in `src/cloud`.
+**Online mode** is invite only. Invited people sign in by emailed link or code (no password), keep records and songs online so they follow them, and share playlists by a link friends can open from WhatsApp to join. Admins add people under *Who can sign in* in the account sheet. It runs on a Supabase project; setup steps are in [`docs/online-setup.md`](docs/online-setup.md), the tables, sharing rules and invite list in [`supabase/migrations`](supabase/migrations), and the code in `src/cloud`.
 
-To try the online screens locally with a stand-in server, run `npm run dev` and open `/?cloud-demo&join=demo-link` (sign-in code `123456`).
+To try the online screens locally with a stand-in server, run `npm run dev` and open `/?cloud-demo&join=demo-link` (sign-in code `123456`; `you@example.com` is the admin, and only invited emails get in).
 
 ## Layout checks
 

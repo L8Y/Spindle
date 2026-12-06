@@ -18,6 +18,9 @@ export interface MemoryWorld {
   invites: Map<string, { playlistId: string; revoked: boolean }>
   /** the last sign-in code "emailed" to each address */
   outbox: Map<string, string>
+  /** when set, only these emails may make an account (like the database's invite list) */
+  inviteList?: Set<string>
+  admins: Set<string>
 }
 
 export const memoryWorld = (): MemoryWorld => ({
@@ -27,6 +30,7 @@ export const memoryWorld = (): MemoryWorld => ({
   playlists: new Map(),
   invites: new Map(),
   outbox: new Map(),
+  admins: new Set(),
 })
 
 let n = 0
@@ -59,7 +63,11 @@ export function memoryApi(world: MemoryWorld = memoryWorld(), signedInAs?: strin
     },
     async sendSignInLink(email) {
       if (!/^\S+@\S+\.\S+$/.test(email)) throw new Error('That email address doesn’t look right')
-      world.outbox.set(email.toLowerCase(), '123456')
+      const key = email.toLowerCase()
+      const known = [...world.users.values()].some((x) => x.email === key)
+      if (!known && world.inviteList && world.users.size && !world.inviteList.has(key))
+        throw new Error('Database error saving new user')
+      world.outbox.set(key, '123456')
     },
     async verifyCode(email, code) {
       const key = email.toLowerCase()
@@ -178,6 +186,26 @@ export function memoryApi(world: MemoryWorld = memoryWorld(), signedInAs?: strin
       if (!pl) throw new Error('This link has expired or was switched off')
       if (!pl.members.has(who)) pl.members.set(who, 'member')
       return pl.id
+    },
+  
+    async amAdmin() {
+      return !!me && world.admins.has(me)
+    },
+    async invitedPeople() {
+      if (!me || !world.admins.has(me)) throw new Error('Only an admin can see the invite list')
+      const emails = new Set([...world.users.values()].map((u) => u.email))
+      return [...(world.inviteList ?? [])].reverse().map((email) => ({ email, joined: emails.has(email) }))
+    },
+    async invitePerson(email) {
+      if (!me || !world.admins.has(me)) throw new Error('Only an admin can invite people')
+      const clean = email.trim().toLowerCase()
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(clean)) throw new Error('That email address doesn’t look right')
+      world.inviteList = world.inviteList ?? new Set()
+      world.inviteList.add(clean)
+    },
+    async uninvitePerson(email) {
+      if (!me || !world.admins.has(me)) throw new Error('Only an admin can change the invite list')
+      world.inviteList?.delete(email.trim().toLowerCase())
     },
   }
 }

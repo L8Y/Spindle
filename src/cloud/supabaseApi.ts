@@ -217,5 +217,21 @@ export function supabaseApi(client?: SupabaseClient): CloudApi {
     async joinPlaylist(token) {
       return check(await sb.rpc('join_playlist', { invite: token })) as string
     },
+
+    async amAdmin() {
+      const { data, error } = await sb.rpc('is_admin')
+      if (error) return false
+      return data === true
+    },
+    async invitedPeople() {
+      const rows = check(await sb.rpc('list_invites')) as { email: string; joined: boolean }[]
+      return (rows ?? []).map((r) => ({ email: r.email, joined: !!r.joined }))
+    },
+    async invitePerson(email) {
+      check(await sb.rpc('invite_person', { person: email }))
+    },
+    async uninvitePerson(email) {
+      check(await sb.rpc('uninvite_person', { person: email }))
+    },
   }
 }

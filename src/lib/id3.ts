@@ -4,6 +4,7 @@
 export interface Tags {
   title?: string
   artist?: string
+  album?: string
   cover?: Blob
 }
 
@@ -18,7 +19,7 @@ function decodeText(bytes: Uint8Array) {
   return new TextDecoder(label).decode(body).replace(/\0+$/g, '').split('\0')[0].trim()
 }
 
-export async function readTags(file: File): Promise<Tags> {
+export async function readTags(file: Blob): Promise<Tags> {
   try {
     const head = new Uint8Array(await file.slice(0, 10).arrayBuffer())
     if (head[0] !== 0x49 || head[1] !== 0x44 || head[2] !== 0x33) return {}
@@ -34,6 +35,7 @@ export async function readTags(file: File): Promise<Tags> {
       const data = b.subarray(o + 10, o + 10 + fsize)
       if (id === 'TIT2') tags.title = decodeText(data)
       if (id === 'TPE1') tags.artist = decodeText(data)
+      if (id === 'TALB') tags.album = decodeText(data)
       if (id === 'APIC' && !tags.cover) {
         const enc = data[0]
         let i = 1

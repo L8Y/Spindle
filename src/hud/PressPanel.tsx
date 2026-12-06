@@ -68,13 +68,91 @@ export function useDraftTracks(): Record<SideId, Track[]> {
   }, [sides]);
 }
 
+/** put song files on the pressing table, filling Side A then Side B; used by the bench and by "Your music" */
+export async function addSongsToPress(files: File[], side: SideId = "A") {
+  const toast = useSpindle.getState().toast;
+  const setPress = useRoom.getState().setPress;
+  const ok = files.filter(
+    (f) =>
+      f.type.startsWith("audio/") ||
+      /\.(mp3|wav|ogg|oga|m4a|aac|flac|opus)$/i.test(f.name),
+  );
+  if (ok.length < files.length)
+    toast(
+      "Some of those don’t look like song files. Try mp3, wav, m4a, ogg or flac.",
+    );
+  let spilled = 0;
+  let dropped = 0;
+  for (const f of ok) {
+    // a side holds SLOTS_PER_SIDE songs; once it's full the rest go to the flip side
+    const now = useDraft.getState().sides;
+    let to: SideId = side;
+    if (now[to].length >= SLOTS_PER_SIDE) {
+      to = otherSide(side);
+      if (now[to].length >= SLOTS_PER_SIDE) {
+        dropped++;
+        continue;
+      }
+      spilled++;
+    }
+    const tags = await readTags(f).catch(() => ({
+      title: "",
+      artist: "",
+      cover: undefined,
+    }));
+    const song: DraftSong = {
+      id: uid(),
+      file: f,
+      title:
+        tags.title ||
+        f.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim(),
+      duration: 0,
+    };
+    const cur = useDraft.getState();
+    const first = cur.sides.A.length + cur.sides.B.length === 0;
+    cur.set({
+      sides: { ...cur.sides, [to]: [...cur.sides[to], song] },
+      // the first song names the record and lends it its art, until you change them
+      ...(first
+        ? {
+            artist: cur.artist || tags.artist || "",
+            ...(tags.cover && !cur.cover
+              ? { cover: tags.cover, coverPick: "art" as const }
+              : {}),
+          }
+        : {}),
+    });
+    if (first && !useRoom.getState().press.title)
+      setPress({ title: song.title });
+    const a = new Audio(URL.createObjectURL(f));
+    a.addEventListener("loadedmetadata", () => {
+      const st = useDraft.getState();
+      const upd = (list: DraftSong[]) =>
+        list.map((x) =>
+          x.id === song.id ? { ...x, duration: a.duration || 0 } : x,
+        );
+      st.set({ sides: { A: upd(st.sides.A), B: upd(st.sides.B) } });
+      URL.revokeObjectURL(a.src);
+    });
+  }
+  if (dropped)
+    toast(
+      `Your record is full: ${SLOTS} songs, ${SLOTS_PER_SIDE} a side. ${dropped === 1 ? "One song was" : `${dropped} songs were`} left off.`,
+    );
+  else if (spilled)
+    toast(
+      `Side ${side} is full, so ${spilled === 1 ? "the last song went" : `${spilled} songs went`} on Side ${otherSide(side)}.`,
+    );
+  setPress({ phase: "idle" });
+}
+
+
 const AUDIO_ACCEPT = "audio/*,.mp3,.wav,.m4a,.aac,.ogg,.oga,.opus,.flac";
 
 export function PressPanel() {
   const d = useDraft();
   const press = useRoom((s) => s.press);
   const setPress = useRoom((s) => s.setPress);
-  const toast = useSpindle((s) => s.toast);
   const [over, setOver] = useState<SideId | null>(null);
 
   // the sleeve: art that came with the song, or a drawn cover (suggested until you pick another)
@@ -102,80 +180,7 @@ export function PressPanel() {
 
   const songCount = d.sides.A.length + d.sides.B.length;
 
-  async function takeAudio(files: File[], side: SideId) {
-    const ok = files.filter(
-      (f) =>
-        f.type.startsWith("audio/") ||
-        /\.(mp3|wav|ogg|oga|m4a|aac|flac|opus)$/i.test(f.name),
-    );
-    if (ok.length < files.length)
-      toast(
-        "Some of those don’t look like song files. Try mp3, wav, m4a, ogg or flac.",
-      );
-    let spilled = 0;
-    let dropped = 0;
-    for (const f of ok) {
-      // a side holds SLOTS_PER_SIDE songs; once it's full the rest go to the flip side
-      const now = useDraft.getState().sides;
-      let to: SideId = side;
-      if (now[to].length >= SLOTS_PER_SIDE) {
-        to = otherSide(side);
-        if (now[to].length >= SLOTS_PER_SIDE) {
-          dropped++;
-          continue;
-        }
-        spilled++;
-      }
-      const tags = await readTags(f).catch(() => ({
-        title: "",
-        artist: "",
-        cover: undefined,
-      }));
-      const song: DraftSong = {
-        id: uid(),
-        file: f,
-        title:
-          tags.title ||
-          f.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim(),
-        duration: 0,
-      };
-      const cur = useDraft.getState();
-      const first = cur.sides.A.length + cur.sides.B.length === 0;
-      cur.set({
-        sides: { ...cur.sides, [to]: [...cur.sides[to], song] },
-        // the first song names the record and lends it its art, until you change them
-        ...(first
-          ? {
-              artist: cur.artist || tags.artist || "",
-              ...(tags.cover && !cur.cover
-                ? { cover: tags.cover, coverPick: "art" as const }
-                : {}),
-            }
-          : {}),
-      });
-      if (first && !useRoom.getState().press.title)
-        setPress({ title: song.title });
-      const a = new Audio(URL.createObjectURL(f));
-      a.addEventListener("loadedmetadata", () => {
-        const st = useDraft.getState();
-        const upd = (list: DraftSong[]) =>
-          list.map((x) =>
-            x.id === song.id ? { ...x, duration: a.duration || 0 } : x,
-          );
-        st.set({ sides: { A: upd(st.sides.A), B: upd(st.sides.B) } });
-        URL.revokeObjectURL(a.src);
-      });
-    }
-    if (dropped)
-      toast(
-        `Your record is full: ${SLOTS} songs, ${SLOTS_PER_SIDE} a side. ${dropped === 1 ? "One song was" : `${dropped} songs were`} left off.`,
-      );
-    else if (spilled)
-      toast(
-        `Side ${side} is full, so ${spilled === 1 ? "the last song went" : `${spilled} songs went`} on Side ${otherSide(side)}.`,
-      );
-    setPress({ phase: "idle" });
-  }
+  const takeAudio = addSongsToPress;
 
   function editSong(side: SideId, id: string, fn: (list: DraftSong[], i: number) => Partial<Record<SideId, DraftSong[]>> | void) {
     const st = useDraft.getState();
