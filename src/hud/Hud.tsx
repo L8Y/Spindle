@@ -10,6 +10,7 @@ import { PressPanel } from './PressPanel'
 import { WallPanel } from './WallPanel'
 import { DeckPanel } from './DeckPanel'
 import { CleanPanel } from './CleanPanel'
+import { bestDeck } from './bestDeck'
 
 const STATIONS: { id: StationId; label: string; icon: React.ReactNode }[] = [
   {
@@ -58,18 +59,6 @@ const TITLES: Record<Exclude<Mode, 'walk'>, string> = {
   wall: 'The wall',
   deck: 'The turntables',
   clean: 'The cleaning table',
-}
-
-/** which turntable the dock should walk you to */
-function bestDeck() {
-  const { turntables, carrying, activeTurntableId } = useSpindle.getState()
-  if (carrying) {
-    const free = turntables.findIndex((t) => !t.recordId)
-    if (free >= 0) return free
-  }
-  const playing = turntables.findIndex((t) => allDecks().get(t.id)?.playing)
-  if (playing >= 0) return playing
-  return Math.max(0, turntables.findIndex((t) => t.id === activeTurntableId))
 }
 
 export function Hud() {

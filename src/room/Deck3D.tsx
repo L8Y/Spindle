@@ -313,6 +313,24 @@ const FRONT_BUTTONS: ButtonSpec[] = [
   { id: '3', label: '3×', x: 0.14, w: 0.03, fg: '#e9dfc7', bg: '#2b2620' },
 ]
 
+/** what START, STOP and the speed keys do, from the deck's front panel or the panel on screen */
+export function pressDeckButton(deckId: string, id: string, hasRecord: boolean, onNotice: (t: string) => void) {
+  const eng = deck(deckId)
+  clickSound(id === 'start' ? 'start' : id === 'stop' ? 'stop' : 'small')
+  if (id === 'start') {
+    if (eng.motorOn) return
+    if (hasRecord) eng.start()
+    else {
+      eng.setMotor(true)
+      onNotice('The platter is spinning, but there’s no record on it.')
+    }
+  } else if (id === 'stop') {
+    eng.stop()
+  } else {
+    eng.setSpeed(Number(id) as Speed)
+  }
+}
+
 function FrontPanel({ deckId, active, hasRecord, onNotice }: { deckId: string; active: boolean; hasRecord: boolean; onNotice: (t: string) => void }) {
   const eng = deck(deckId)
   const textures = useMemo(() => Object.fromEntries(FRONT_BUTTONS.map((b) => [b.id, plateTexture(b.label, b.fg, b.bg, 256, 112)])), [])
@@ -342,19 +360,7 @@ function FrontPanel({ deckId, active, hasRecord, onNotice }: { deckId: string; a
     if (!active) return
     e.stopPropagation()
     pressed.current[id] = 1
-    clickSound(id === 'start' ? 'start' : id === 'stop' ? 'stop' : 'small')
-    if (id === 'start') {
-      if (eng.motorOn) return
-      if (hasRecord) eng.start()
-      else {
-        eng.setMotor(true)
-        onNotice('The platter is spinning, but there’s no record on it.')
-      }
-    } else if (id === 'stop') {
-      eng.stop()
-    } else {
-      eng.setSpeed(Number(id) as Speed)
-    }
+    pressDeckButton(deckId, id, hasRecord, onNotice)
   }
 
   return (
@@ -366,17 +372,20 @@ function FrontPanel({ deckId, active, hasRecord, onNotice }: { deckId: string; a
       {FRONT_BUTTONS.map((b) => (
         <group key={b.id}>
           <group ref={(g) => void (groups.current[b.id] = g)} position={[b.x, y, zFace + 0.004]}>
-            <RoundedBox
-              args={[b.w, H, 0.008]}
-              radius={0.002}
-              smoothness={3}
-              castShadow
+            <RoundedBox args={[b.w, H, 0.008]} radius={0.002} smoothness={3} castShadow>
+              <meshStandardMaterial color={b.bg} roughness={0.45} metalness={0.15} />
+            </RoundedBox>
+            {/* an invisible pad a good deal larger than the key, so a finger or a quick click still lands */}
+            <mesh
+              position={[0, 0.002, 0.004]}
+              visible={false}
               onPointerDown={(e) => press(b.id, e)}
               onPointerOver={() => active && (document.body.style.cursor = 'pointer')}
               onPointerOut={() => active && (document.body.style.cursor = '')}
             >
-              <meshStandardMaterial color={b.bg} roughness={0.45} metalness={0.15} />
-            </RoundedBox>
+              <boxGeometry args={[b.w + 0.004, H + 0.022, 0.03]} />
+              <meshBasicMaterial />
+            </mesh>
             <mesh position={[0, 0, 0.0042]}>
               <planeGeometry args={[b.w * 0.92, H * 0.8]} />
               <meshStandardMaterial map={textures[b.id]} roughness={0.5} />
@@ -442,7 +451,7 @@ function HeldBeside({
     e.stopPropagation()
     if (!localRay(root.current, e.ray).intersectPlane(plane, hit)) return
     target.current.set(hit.x, 0, hit.z)
-    share.current.near = Math.hypot(hit.x - PLATTER_CENTER.x, hit.z - PLATTER_CENTER.z) < 0.1
+    share.current.near = Math.hypot(hit.x - PLATTER_CENTER.x, hit.z - PLATTER_CENTER.z) < PLATTER_R + 0.02
   }
   function up(e: ThreeEvent<PointerEvent>) {
     if (!dragging.current) return

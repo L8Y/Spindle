@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
 import { MAX_TURNTABLES, useSpindle } from '../store'
 import { useRoom } from '../room/roomStore'
-import { BODY } from '../room/Deck3D'
+import { BODY, pressDeckButton } from '../room/Deck3D'
+import { bringToMe } from '../room/RecordWall'
 import { deck } from '../audio/engine'
 import { overGrooves } from '../three/geometry'
 import { VuMeter } from '../components/VuMeter'
 import { fmt } from '../room/presets'
-import type { TurntableBody } from '../types'
+import type { TurntableBody, VinylRecord } from '../types'
 import { DustMeter } from './DustMeter'
 
 function useTicker(fps = 10) {
@@ -52,6 +53,7 @@ function DeckControls({ index }: { index: number }) {
   const rec = useSpindle((s) => s.records.find((r) => r.id === t?.recordId))
   const carried = useSpindle((s) => s.records.find((r) => r.id === s.carrying))
   const [armed, setArmed] = useState(false)
+  const [picking, setPicking] = useState(false)
   useTicker(8)
   if (!t) return null
   const eng = deck(t.id)
@@ -62,16 +64,31 @@ function DeckControls({ index }: { index: number }) {
   let hint = ''
   if (!rec && !carried) hint = 'Bring a record from the wall first. Tap one and it comes to your hands.'
   else if (!rec && !t.lidOpen) hint = 'Open the lid: tap the clear cover, or the button below.'
-  else if (!rec && carried) hint = 'Lift the record out of its sleeve on the left and drag it onto the platter.'
+  else if (!rec && carried) hint = 'Drag the record from its sleeve onto the platter, or press Put it on the platter.'
   else if (eng.dragging) hint = overGrooves(eng.armAngle) ? 'Let go to drop the needle here.' : 'Move over the grooves to drop the needle.'
-  else if (!eng.motorOn) hint = 'Press START on the front of the deck. The arm drops in by itself, or carry it there by hand.'
-  else if (eng.playing) hint = 'Speed it up with 2× or 3× on the deck. To move through the song, lift the arm and set it down by hand.'
+  else if (!eng.motorOn) hint = 'Press Start, here or on the front of the deck. The arm drops in by itself, or carry it there by hand.'
+  else if (eng.playing) hint = 'Speed it up with 2× or 3×. To move through the song, lift the arm and set it down by hand.'
 
   function liftOff() {
     if (!rec) return
     eng.hardStop()
     useSpindle.getState().takeFromPlatter(t.id)
   }
+
+  /** set the record in your hands on this platter; a record already there goes back to the wall */
+  function putOn() {
+    const st = useSpindle.getState()
+    if (!t.lidOpen) st.setLid(t.id, true)
+    if (rec) {
+      eng.hardStop()
+      st.liftRecord(t.id)
+    }
+    const why = st.putOnPlatter(t.id)
+    if (why) st.toast(why)
+    else if (rec) st.toast(`“${rec.title}” is back on the wall.`)
+  }
+
+  const press = (id: string) => pressDeckButton(t.id, id, !!rec, (text) => useSpindle.getState().toast(text))
 
   return (
     <div className="stack">
@@ -100,6 +117,28 @@ function DeckControls({ index }: { index: number }) {
 
       {hint && <p className="note">{hint}</p>}
 
+      {carried && (
+        <button className="btn primary wide" onClick={putOn}>
+          {rec ? `Swap in “${carried.title}”` : 'Put it on the platter'}
+        </button>
+      )}
+
+      <div className="transport" role="group" aria-label="Play controls">
+        <button className={`btn key ${eng.motorOn ? 'lit' : ''}`} aria-pressed={eng.motorOn} onClick={() => press('start')}>
+          Start
+        </button>
+        <button className="btn key stop" onClick={() => press('stop')}>
+          Stop
+        </button>
+        <span className="speeds" role="group" aria-label="Speed">
+          {[1, 2, 3].map((n) => (
+            <button key={n} className={`btn key ${eng.speed === n ? 'lit' : ''}`} aria-pressed={eng.speed === n} onClick={() => press(String(n))}>
+              {n}×
+            </button>
+          ))}
+        </span>
+      </div>
+
       <div className="actions grid2">
         <button className="btn" onClick={() => useSpindle.getState().setLid(t.id, !t.lidOpen)}>
           {t.lidOpen ? 'Close the lid' : 'Open the lid'}
@@ -123,6 +162,11 @@ function DeckControls({ index }: { index: number }) {
       </div>
 
       {rec && <DustMeter dust={rec.dust} />}
+
+      <button className="btn small ghost" aria-expanded={picking} onClick={() => setPicking(!picking)}>
+        {picking ? 'Hide the records' : rec || carried ? 'Pick another record' : 'Pick a record'}
+      </button>
+      {picking && <Picker onPick={() => setPicking(false)} />}
 
       <p className="fine">There’s no skip button. Use the speed keys, or move the arm by hand.</p>
 
@@ -148,6 +192,48 @@ function DeckControls({ index }: { index: number }) {
         )}
       </div>
     </div>
+  )
+}
+
+/** the records still on the wall, so you can choose one without walking back */
+function Picker({ onPick }: { onPick: () => void }) {
+  const records = useSpindle((s) => s.records)
+  const turntables = useSpindle((s) => s.turntables)
+  const carrying = useSpindle((s) => s.carrying)
+  const out = new Set(turntables.map((x) => x.recordId))
+  const wall = records.filter((r) => !out.has(r.id) && r.id !== carrying).sort((a, b) => b.pressedAt - a.pressedAt)
+  if (!wall.length) return <p className="note">Every record is off the wall already. Press a new one at the pressing table.</p>
+  return (
+    <ul className="rows">
+      {wall.map((r) => (
+        <PickRow key={r.id} rec={r} onPick={onPick} />
+      ))}
+    </ul>
+  )
+}
+
+function PickRow({ rec, onPick }: { rec: VinylRecord; onPick: () => void }) {
+  return (
+    <li className="row-item">
+      <i className="dot" style={{ background: rec.color }} />
+      <span className="row-text">
+        <b>{rec.title}</b>
+        <small>
+          {rec.artist} · {fmt(rec.duration)}
+        </small>
+      </span>
+      <span className="row-act">
+        <button
+          className="btn small primary"
+          onClick={() => {
+            bringToMe(rec)
+            onPick()
+          }}
+        >
+          Bring here
+        </button>
+      </span>
+    </li>
   )
 }
 

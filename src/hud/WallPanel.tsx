@@ -7,13 +7,24 @@ import { useCover } from '../lib/useCover'
 import { VinylSvg } from '../components/VinylSvg'
 import { fmt } from '../room/presets'
 import type { VinylRecord } from '../types'
+import { bestDeck } from './bestDeck'
 
 export function WallPanel() {
   const records = useSpindle((s) => s.records)
+  const carried = useSpindle((s) => s.records.find((r) => r.id === s.carrying))
   const sorted = [...records].sort((a, b) => b.pressedAt - a.pressedAt)
   return (
     <>
-      <p className="note">Tap a sleeve on the wall, or pick one here, and it comes to your hands.</p>
+      {carried ? (
+        <div className="next-step">
+          <p className="note">“{carried.title}” is in your hands. Carry it to a turntable to play it.</p>
+          <button className="btn primary" onClick={() => useRoom.getState().go('deck', bestDeck())}>
+            Take it to a turntable
+          </button>
+        </div>
+      ) : (
+        <p className="note">Tap a sleeve on the wall, or pick one here, and it comes to your hands.</p>
+      )}
       {sorted.length === 0 ? (
         <div className="empty">
           The wall is bare.

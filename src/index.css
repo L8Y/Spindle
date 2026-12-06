@@ -181,6 +181,15 @@ div.prompt { padding: 0 16px; cursor: default; pointer-events: none; }
 .btn.small { min-height: 32px; padding: 0 10px; font-size: 11px; }
 .btn.big { min-height: 48px; font-size: 13.5px; }
 .btn.icon { min-width: 32px; padding: 0 8px; font-size: 15px; }
+.btn.wide { width: 100%; min-height: 48px; font-size: 13px; }
+/* the deck's own keys, repeated on screen so they are always in reach */
+.transport { display: flex; gap: 6px; align-items: stretch; }
+.transport .speeds { display: flex; gap: 6px; margin-left: auto; }
+.btn.key { min-height: 44px; min-width: 52px; padding: 0 10px; }
+.transport > .btn.key { flex: 1; }
+.btn.key.stop { background: linear-gradient(#b8402f, #8e2318); border-color: #5e140c; color: #f8e9d2; }
+.btn.key.lit { background: linear-gradient(#f7c983, #e08a2c); border-color: #a95f1b; color: #2a1608; box-shadow: inset 0 -2px 0 #b2661b, 0 0 12px rgba(224,138,44,0.5); }
+.next-step { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
 .btn.danger { color: var(--oxblood); border-color: var(--oxblood); background: transparent; box-shadow: none; }
 .btn input[type='file'] { position: absolute; inset: 0; opacity: 0; cursor: pointer; font-size: 0; }
 

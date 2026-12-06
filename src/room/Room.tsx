@@ -3,6 +3,7 @@ import { Environment, Lightformer, RoundedBox } from '@react-three/drei'
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { MAX_TURNTABLES, useSpindle } from '../store'
+import { deck } from '../audio/engine'
 import {
   ARMCHAIR,
   CLEAN_POSE,
@@ -430,7 +431,19 @@ function Console() {
             carried={carried}
             onSelect={() => useRoom.getState().go('deck', i)}
             onLid={() => useSpindle.getState().setLid(t.id, !t.lidOpen)}
-            onDropCarried={() => useSpindle.getState().putOnPlatter(t.id)}
+            onDropCarried={() => {
+              // dropping onto a record that's already there swaps them: the old one goes back to the wall
+              const st = useSpindle.getState()
+              const here = st.turntables.find((x) => x.id === t.id)
+              const old = here?.lidOpen && here.recordId ? st.records.find((r) => r.id === here.recordId) : undefined
+              if (old) {
+                deck(t.id).hardStop()
+                st.liftRecord(t.id)
+              }
+              const why = st.putOnPlatter(t.id)
+              if (!why && old) st.toast(`“${old.title}” is back on the wall.`)
+              return why
+            }}
             onNotice={(text) => useSpindle.getState().toast(text)}
             setBusy={setBusy}
           />
