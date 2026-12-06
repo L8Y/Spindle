@@ -20,7 +20,7 @@ A digital vinyl turntable. Press your own songs into records, keep them on a wal
 
 ## Stack
 
-React + TypeScript + Vite, React Three Fiber and drei for the 3D desk, the Web Audio API for sound and crackle, IndexedDB (idb-keyval) for songs and sleeves, zustand for state. Everything stays in the browser; there is no server. It installs as a PWA, and Capacitor can wrap it for Android later.
+React + TypeScript + Vite, React Three Fiber and drei for the 3D desk, the Web Audio API for sound and crackle, zustand for state. All saving goes through `src/lib/storage.ts`: today it keeps songs and sleeves in IndexedDB and the library in localStorage, all in the browser with no server, and a server backend (for login and cloud storage) can be plugged in there later. It installs as a PWA, and Capacitor can wrap it for Android later.
 
 ```bash
 npm install

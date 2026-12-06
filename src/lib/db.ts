@@ -1,40 +1,8 @@
-import { get, set, del } from 'idb-keyval'
+import { storage } from './storage'
 
-// IndexedDB keeps songs and sleeves in the browser. Where it is unavailable
-// (private windows, sandboxed frames) Spindle falls back to memory for the session.
-const memory = new Map<string, Blob>()
-let idbOk = true
-
-export async function putBlob(key: string, blob: Blob) {
-  memory.set(key, blob)
-  if (!idbOk) return
-  try {
-    await set(key, blob)
-  } catch {
-    idbOk = false
-  }
-}
-
-export async function getBlob(key: string): Promise<Blob | undefined> {
-  if (memory.has(key)) return memory.get(key)
-  if (!idbOk) return undefined
-  try {
-    return await get<Blob>(key)
-  } catch {
-    idbOk = false
-    return undefined
-  }
-}
-
-export async function deleteBlob(key: string) {
-  memory.delete(key)
-  if (!idbOk) return
-  try {
-    await del(key)
-  } catch {
-    idbOk = false
-  }
-}
+export const putBlob = (key: string, blob: Blob) => storage().putBlob(key, blob)
+export const getBlob = (key: string) => storage().getBlob(key)
+export const deleteBlob = (key: string) => storage().deleteBlob(key)
 
 const urlCache = new Map<string, string>()
 
