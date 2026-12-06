@@ -2,6 +2,11 @@
 
 A digital vinyl turntable. Press your own songs into records, keep them on a wall, and play them on 3D turntables.
 
+**Live:** https://l8y.github.io/Spindle/
+
+Every push to `main` is tested, built and published to GitHub Pages by `.github/workflows/deploy.yml`.
+Spindle installs as an app from the browser, and the record playing shows in the phone's media controls.
+
 ## The room
 
 Spindle is one record room you walk around in, with a character you move.
