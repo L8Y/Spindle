@@ -37,6 +37,8 @@ interface CloudState {
   setOpen: (open: boolean) => void
   sendLink: (email: string) => Promise<void>
   verifyCode: (code: string) => Promise<void>
+  signInWithPassword: (email: string, password: string) => Promise<void>
+  setPassword: (password: string) => Promise<boolean>
   signOut: () => Promise<void>
   setName: (name: string) => Promise<void>
   refresh: () => Promise<void>
@@ -160,6 +162,24 @@ export const useCloud = create<CloudState>()((set, get) => {
       const email = get().linkSentTo
       if (!email) return
       await run('Signing you in…', (a) => a.verifyCode(email, code.replace(/\s+/g, '')))
+    },
+    async signInWithPassword(email, password) {
+      const clean = email.trim().toLowerCase()
+      if (!/^\S+@\S+\.\S+$/.test(clean)) return set({ error: 'That email address doesn’t look right.' })
+      if (!password) return set({ error: 'Type your password, or use an email link.' })
+      await run('Signing you in…', (a) => a.signInWithPassword(clean, password))
+    },
+    async setPassword(password) {
+      if (password.length < 8) {
+        set({ error: 'Use a longer password, at least 8 characters.' })
+        return false
+      }
+      const ok = await run('Saving your password…', async (a) => {
+        await a.setPassword(password)
+        return true
+      })
+      if (ok) toast('Password saved. Next time, sign in with your email and password.')
+      return !!ok
     },
     async signOut() {
       await run('Signing out…', (a) => a.signOut())

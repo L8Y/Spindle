@@ -94,6 +94,14 @@ export function supabaseApi(client?: SupabaseClient): CloudApi {
       const { error } = await sb.auth.verifyOtp({ email, token: code, type: 'email' })
       if (error) throw error
     },
+    async signInWithPassword(email, password) {
+      const { error } = await sb.auth.signInWithPassword({ email, password })
+      if (error) throw error
+    },
+    async setPassword(password) {
+      const { error } = await sb.auth.updateUser({ password })
+      if (error) throw error
+    },
     async signOut() {
       names = new Map()
       const { error } = await sb.auth.signOut()

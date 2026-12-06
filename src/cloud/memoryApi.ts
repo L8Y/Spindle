@@ -12,6 +12,8 @@ interface Pl {
 
 export interface MemoryWorld {
   users: Map<string, CloudUser>
+  /** email to password, for people who set one */
+  passwords: Map<string, string>
   records: Map<string, CloudRecord>
   files: Map<string, Blob>
   playlists: Map<string, Pl>
@@ -27,6 +29,7 @@ export interface MemoryWorld {
 
 export const memoryWorld = (): MemoryWorld => ({
   users: new Map(),
+  passwords: new Map(),
   records: new Map(),
   files: new Map(),
   playlists: new Map(),
@@ -83,6 +86,20 @@ export function memoryApi(world: MemoryWorld = memoryWorld(), signedInAs?: strin
       }
       me = u.id
       emit()
+    },
+    async signInWithPassword(email, password) {
+      const key = email.toLowerCase()
+      const u = [...world.users.values()].find((x) => x.email === key)
+      if (!u || !password || world.passwords.get(key) !== password) throw new Error('Invalid login credentials')
+      me = u.id
+      emit()
+    },
+    async setPassword(password) {
+      const u = world.users.get(need())
+      if (!u) throw new Error('Sign in first')
+      if (password.length < 8) throw new Error('Password should be at least 8 characters.')
+      if (world.passwords.get(u.email) === password) throw new Error('New password should be different from the old password.')
+      world.passwords.set(u.email, password)
     },
     async signOut() {
       me = null

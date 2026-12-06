@@ -72,6 +72,10 @@ export interface CloudApi {
   /** email a sign-in link (and code) to this address */
   sendSignInLink(email: string, returnTo: string): Promise<void>
   verifyCode(email: string, code: string): Promise<void>
+  /** for someone who has set a password in their account */
+  signInWithPassword(email: string, password: string): Promise<void>
+  /** sets or changes the signed-in person's own password */
+  setPassword(password: string): Promise<void>
   signOut(): Promise<void>
   setName(name: string): Promise<void>
 
@@ -114,6 +118,11 @@ export function plainError(e: unknown): string {
   const msg =
     e && typeof e === 'object' && 'message' in e ? String((e as { message: unknown }).message) : String(e ?? '')
   if (/invite only|not on the invite list|database error saving new user|signups? not allowed/i.test(msg)) return NOT_INVITED
+  if (/invalid login credentials/i.test(msg))
+    return 'That email and password don’t match. Haven’t set a password yet? Use an email link instead.'
+  if (/reauthenticat/i.test(msg)) return 'For safety, sign in with an email link first, then set your password.'
+  if (/should be different from the old password/i.test(msg)) return 'That’s already your password.'
+  if (/password should be|weak password|at least \d+ characters/i.test(msg)) return 'Use a longer password, at least 8 characters.'
   if (/failed to fetch|network/i.test(msg)) return 'Couldn’t reach the server. Check your connection and try again.'
   if (/rate limit|too many/i.test(msg)) return 'Too many sign-in emails just now. Wait a few minutes, then try again.'
   if (/expired|invalid.*(otp|token)|token.*(invalid|expired)/i.test(msg))

@@ -95,6 +95,7 @@ function SignIn() {
   const requested = useCloud((s) => s.requestSentFor)
   const [email, setEmail] = useState('')
   const [code, setCode] = useState('')
+  const [password, setPassword] = useState('')
   if (notInvited) return <AskToJoin email={notInvited} />
   if (requested)
     return (
@@ -158,7 +159,8 @@ function SignIn() {
         className="stack"
         onSubmit={(e) => {
           e.preventDefault()
-          void useCloud.getState().sendLink(email)
+          if (password) void useCloud.getState().signInWithPassword(email, password)
+          else void useCloud.getState().sendLink(email)
         }}
       >
         <label className="field">
@@ -171,11 +173,43 @@ function SignIn() {
             onChange={(e) => setEmail(e.target.value)}
           />
         </label>
-        <button className="btn primary" disabled={!email.trim() || !!busy}>
-          Email me a sign-in link
-        </button>
+        <label className="field">
+          <span>Password</span>
+          <input
+            type="password"
+            autoComplete="current-password"
+            placeholder="Only if you’ve set one"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+        </label>
+        {password ? (
+          <>
+            <button className="btn primary" disabled={!email.trim() || !!busy}>
+              Sign in
+            </button>
+            <button
+              type="button"
+              className="btn ghost small"
+              disabled={!email.trim() || !!busy}
+              onClick={() => {
+                setPassword('')
+                void useCloud.getState().sendLink(email)
+              }}
+            >
+              Email me a link instead
+            </button>
+          </>
+        ) : (
+          <button className="btn primary" disabled={!email.trim() || !!busy}>
+            Email me a sign-in link
+          </button>
+        )}
       </form>
-      <p className="fine">Use the email you were invited with. No password.</p>
+      <p className="fine">
+        Use the email you were invited with. No password yet? Sign in with an email link once, then set one in your
+        account.
+      </p>
       {demoBuild && (
         <p className="fine demo-hint" data-testid="demo-hint">
           Demo: <b>{demoAdmin}</b> is the admin, and every code is <b>123456</b>. Any other email isn’t invited.
@@ -387,6 +421,8 @@ function SignedIn() {
         </button>
       </form>
 
+      <PasswordForm email={user.email} />
+
       <InviteList />
 
       <div className="actions end">
@@ -397,6 +433,42 @@ function SignedIn() {
           Sign out
         </button>
       </div>
+    </div>
+  )
+}
+
+/** set or change your own password, so later sign-ins need no email */
+function PasswordForm({ email }: { email: string }) {
+  const busy = useCloud((s) => s.busy)
+  const [password, setPassword] = useState('')
+  return (
+    <div className="stack" data-testid="password-form">
+      <h4 className="sheet-h">Password</h4>
+      <p className="note">Set a password and you can sign in with your email and password, with no email link.</p>
+      <form
+        className="inline-form"
+        onSubmit={(e) => {
+          e.preventDefault()
+          void useCloud
+            .getState()
+            .setPassword(password)
+            .then((ok) => ok && setPassword(''))
+        }}
+      >
+        {/* lets the browser's password manager save it with the right email */}
+        <input type="email" autoComplete="username" value={email} readOnly hidden />
+        <input
+          type="password"
+          autoComplete="new-password"
+          aria-label="New password"
+          placeholder="New password, 8 or more characters"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+        />
+        <button className="btn primary" disabled={password.length < 8 || !!busy}>
+          Save
+        </button>
+      </form>
     </div>
   )
 }
