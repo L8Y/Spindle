@@ -70,6 +70,9 @@ export class DeckEngine {
   private music?: GainNode
   private hissGain?: GainNode
   private popGain?: GainNode
+  private analyser?: AnalyserNode
+  private levelBuf?: Float32Array<ArrayBuffer>
+  private vu = 0
   onFinished?: (recordId: string) => void
   onNeedleTime?: (recordId: string, seconds: number) => void
 
@@ -100,7 +103,11 @@ export class DeckEngine {
     warmth.type = 'lowshelf'
     warmth.frequency.value = 180
     warmth.gain.value = 2.5
+    this.analyser = c.createAnalyser()
+    this.analyser.fftSize = 1024
+    this.levelBuf = new Float32Array(this.analyser.fftSize)
     src.connect(warmth).connect(this.music).connect(c.destination)
+    this.music.connect(this.analyser)
 
     const mk = (buf: AudioBuffer, filterHz: number) => {
       const s = c.createBufferSource()
@@ -144,6 +151,18 @@ export class DeckEngine {
   }
   get armParked() {
     return !this.needleDown && Math.abs(this.armAngle - ARM_REST) < 0.01 && this.pendingDrop === null
+  }
+
+  /** 0..1 programme level with VU-meter ballistics, for the needle on the console */
+  level() {
+    if (!this.analyser || !this.levelBuf) return 0
+    this.analyser.getFloatTimeDomainData(this.levelBuf)
+    let sum = 0
+    for (const v of this.levelBuf) sum += v * v
+    const rms = Math.sqrt(sum / this.levelBuf.length)
+    const target = Math.min(1, rms * 3.2)
+    this.vu += (target - this.vu) * (target > this.vu ? 0.35 : 0.12)
+    return this.vu
   }
 
   /** Start button: motor on, and (like an automatic deck) cue the arm. */
@@ -306,6 +325,59 @@ export class DeckEngine {
       this.popGain!.gain.setTargetAtTime(live * (0.03 + Math.pow(dirt, 1.2) * 0.9), t, 0.05)
     }
   }
+}
+
+/** The clunk of a mechanical push button. */
+export function clickSound(kind: 'start' | 'stop' | 'small' = 'small') {
+  const c = audioContext()
+  const t = c.currentTime
+  const len = Math.floor(c.sampleRate * 0.06)
+  const buf = c.createBuffer(1, len, c.sampleRate)
+  const d = buf.getChannelData(0)
+  for (let i = 0; i < len; i++) {
+    const env = Math.exp(-i / (c.sampleRate * (i < c.sampleRate * 0.012 ? 0.002 : 0.006)))
+    d[i] = (Math.random() * 2 - 1) * env
+  }
+  // second, softer clack when the button springs back
+  const off = Math.floor(c.sampleRate * 0.035)
+  for (let i = off; i < len; i++) d[i] += (Math.random() * 2 - 1) * 0.35 * Math.exp(-(i - off) / (c.sampleRate * 0.002))
+  const n = c.createBufferSource()
+  n.buffer = buf
+  const bp = c.createBiquadFilter()
+  bp.type = 'bandpass'
+  bp.frequency.value = kind === 'small' ? 4200 : 2600
+  bp.Q.value = 1.4
+  const g = c.createGain()
+  g.gain.value = kind === 'small' ? 0.5 : 0.8
+  n.connect(bp).connect(g).connect(c.destination)
+  n.start(t)
+  if (kind !== 'small') {
+    const o = c.createOscillator()
+    o.type = 'sine'
+    o.frequency.setValueAtTime(kind === 'start' ? 180 : 120, t)
+    o.frequency.exponentialRampToValueAtTime(60, t + 0.05)
+    const og = c.createGain()
+    og.gain.setValueAtTime(0.25, t)
+    og.gain.exponentialRampToValueAtTime(0.001, t + 0.07)
+    o.connect(og).connect(c.destination)
+    o.start(t)
+    o.stop(t + 0.08)
+  }
+}
+
+/** A soft thud when a record lands on the platter mat. */
+export function recordThud() {
+  const c = audioContext()
+  const t = c.currentTime
+  const o = c.createOscillator()
+  o.frequency.setValueAtTime(95, t)
+  o.frequency.exponentialRampToValueAtTime(45, t + 0.12)
+  const g = c.createGain()
+  g.gain.setValueAtTime(0.3, t)
+  g.gain.exponentialRampToValueAtTime(0.001, t + 0.18)
+  o.connect(g).connect(c.destination)
+  o.start(t)
+  o.stop(t + 0.2)
 }
 
 const decks = new Map<string, DeckEngine>()

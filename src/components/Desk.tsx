@@ -8,6 +8,7 @@ import { TurntableScene } from '../three/TurntableScene'
 import { fmt } from './PressStudio'
 import { VinylSvg } from './VinylSvg'
 import { overGrooves } from '../three/geometry'
+import { VuMeter } from './VuMeter'
 
 const BODIES: { id: TurntableBody; label: string; swatch: string }[] = [
   { id: 'walnut', label: 'Walnut', swatch: '#6b3f22' },
@@ -38,6 +39,8 @@ function useTicker(fps = 12) {
   }, [fps])
 }
 
+export const BODY_SWATCH = (b: TurntableBody) => BODIES.find((x) => x.id === b)?.swatch ?? '#333'
+
 export function Desks() {
   const { turntables, activeTurntableId, setActiveTurntable, addTurntable } = useSpindle()
   const records = useSpindle((s) => s.records)
@@ -53,13 +56,14 @@ export function Desks() {
         <h3>Turntables</h3>
         {turntables.map((t) => {
           const rec = records.find((r) => r.id === t.recordId)
+          const held = records.find((r) => r.id === t.heldRecordId)
           const e = deck(t.id)
           return (
             <button key={t.id} className={`deck-card ${t.id === active.id ? 'on' : ''}`} onClick={() => setActiveTurntable(t.id)}>
               <i className="deck-swatch" style={{ background: BODIES.find((b) => b.id === t.body)?.swatch }} />
               <span>
                 <b>{t.name}</b>
-                <small>{rec ? `${e.playing ? '▶ Playing' : 'Holding'} “${rec.title}”` : 'Empty platter'}</small>
+                <small>{rec ? `${e.playing ? '▶ Playing' : 'On the platter:'} “${rec.title}”` : held ? `On the desk: “${held.title}”` : 'Empty platter'}</small>
               </span>
             </button>
           )
@@ -105,11 +109,13 @@ export function Desks() {
 function DeskView({ deckId }: { deckId: string }) {
   const t = useSpindle((s) => s.turntables.find((x) => x.id === deckId))!
   const rec = useSpindle((s) => s.records.find((r) => r.id === t.recordId))
+  const held = useSpindle((s) => s.records.find((r) => r.id === t.heldRecordId))
   const records = useSpindle((s) => s.records)
   const turntables = useSpindle((s) => s.turntables)
-  const { setLid, placeRecord, liftRecord, clean, setView, removeTurntable, toast } = useSpindle()
+  const { setLid, holdRecord, dropOnPlatter, liftToDesk, returnHeld, clean, setView, removeTurntable, toast } = useSpindle()
   const eng = useDeck(deckId)
   const cover = useCover(rec?.coverKey)
+  const heldCover = useCover(held?.coverKey)
   const [brush, setBrush] = useState(false)
   const [armedRemove, setArmedRemove] = useState(false)
   useTicker(10)
@@ -146,14 +152,16 @@ function DeskView({ deckId }: { deckId: string }) {
   const elapsed = progress * (eng.duration || rec?.duration || 0)
   const total = eng.duration || rec?.duration || 0
   const canLift = !!rec && !eng.motorOn && eng.armParked
-  const others = records.filter((r) => r.id !== rec?.id)
+  const others = records.filter((r) => r.id !== rec?.id && r.id !== held?.id)
   const dustPct = Math.round((rec?.dust ?? 0) * 100)
 
   let hint = ''
-  if (!rec) hint = 'Pick a record from your rack to put on the platter.'
+  if (!rec && held && !t.lidOpen) hint = 'Lift the dust cover, then pick up the record on the left and carry it to the platter.'
+  else if (!rec && held) hint = 'Pick up the record on the left and carry it onto the platter.'
+  else if (!rec) hint = 'Choose a record from the rack below to take it out of its sleeve.'
   else if (brush) hint = 'Drag the brush across the grooves. Holding it on a spinning record works too.'
   else if (!t.lidOpen && !eng.motorOn) hint = 'Click the dust cover to open it.'
-  else if (!eng.motorOn && eng.armParked) hint = 'Press Start, or drag the tonearm onto the record yourself.'
+  else if (!eng.motorOn && eng.armParked) hint = 'Press START on the front of the deck, or drag the tonearm onto the record.'
   else if (eng.dragging) hint = overGrooves(eng.armAngle) ? 'Let go to drop the needle here.' : 'Move over the grooves to drop the needle.'
 
   return (
@@ -168,6 +176,14 @@ function DeskView({ deckId }: { deckId: string }) {
           brush={brush}
           onLid={() => setLid(deckId, !t.lidOpen)}
           onClean={(a) => (pending.current += a)}
+          held={held}
+          heldCover={heldCover}
+          onNotice={toast}
+          onDropHeld={() => {
+            if (!t.lidOpen) return 'Lift the dust cover first.'
+            if (t.recordId) return 'Take the other record off the platter first.'
+            return dropOnPlatter(deckId) ? null : 'That didn’t land. Try again.'
+          }}
         />
         {hint && <div className="stage-hint">{hint}</div>}
         <div className="stage-title">
@@ -203,16 +219,11 @@ function DeskView({ deckId }: { deckId: string }) {
           </div>
         )}
 
+        <VuMeter eng={eng} label={eng.motorOn ? `VU · ${eng.speed}×` : 'VU'} />
+
         <div className="transport">
-          <button
-            className={`btn big ${eng.motorOn ? 'stop' : 'primary'}`}
-            disabled={!rec}
-            onClick={() => (eng.motorOn ? eng.stop() : eng.start())}
-          >
-            {eng.motorOn ? '■ Stop' : '▶ Start'}
-          </button>
           <button className="btn" disabled={!rec || (!eng.needleDown && !overGrooves(eng.armAngle))} onClick={() => eng.cue()}>
-            {eng.needleDown ? '⤒ Lift needle' : '⤓ Lower needle'}
+            {eng.needleDown ? 'Cue up' : 'Cue down'}
           </button>
           <button className="btn" onClick={() => setLid(deckId, !t.lidOpen)}>
             {t.lidOpen ? 'Close lid' : 'Open lid'}
@@ -251,18 +262,23 @@ function DeskView({ deckId }: { deckId: string }) {
 
         <div className="swap">
           <div className="swap-head">
-            <span>{rec ? 'Swap record' : 'From your rack'}</span>
+            <span>From your rack</span>
             {rec && (
               <button
                 className="btn small ghost"
-                disabled={!canLift}
-                title={canLift ? '' : 'Stop the platter and park the arm first'}
+                disabled={!canLift || !!held}
+                title={held ? 'Put the record on the desk away first' : canLift ? '' : 'Stop the platter and park the arm first'}
                 onClick={() => {
                   eng.load(null)
-                  liftRecord(deckId)
+                  liftToDesk(deckId)
                 }}
               >
-                Back to the rack
+                Lift off the platter
+              </button>
+            )}
+            {held && (
+              <button className="btn small ghost" onClick={() => returnHeld(deckId)}>
+                Sleeve it
               </button>
             )}
           </div>
@@ -273,17 +289,15 @@ function DeskView({ deckId }: { deckId: string }) {
               </button>
             )}
             {others.map((r) => {
-              const elsewhere = turntables.find((x) => x.recordId === r.id)
+              const elsewhere = turntables.find((x) => x.recordId === r.id || x.heldRecordId === r.id)
               return (
                 <button
                   key={r.id}
                   className="swap-item"
-                  disabled={!!rec && !canLift}
-                  title={elsewhere ? `Currently on ${elsewhere.name}` : r.title}
+                  title={elsewhere ? `Currently on ${elsewhere.name}` : `Take “${r.title}” out of its sleeve`}
                   onClick={() => {
-                    if (elsewhere) deck(elsewhere.id).load(null)
-                    eng.load(null)
-                    placeRecord(deckId, r.id)
+                    if (elsewhere && elsewhere.recordId === r.id) deck(elsewhere.id).load(null)
+                    holdRecord(deckId, r.id)
                   }}
                 >
                   <VinylSvg color={r.color} accent={r.accent} finish={r.finish} size={40} />

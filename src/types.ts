@@ -23,7 +23,10 @@ export interface Turntable {
   id: string
   name: string
   body: TurntableBody
+  /** record on the platter */
   recordId: string | null
+  /** record out of its sleeve, lying on the desk beside the turntable, waiting to be placed */
+  heldRecordId?: string | null
   lidOpen: boolean
 }
 

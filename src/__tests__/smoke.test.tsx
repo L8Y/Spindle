@@ -37,12 +37,22 @@ describe('Spindle', () => {
     expect(screen.getByText('Drop a song here')).toBeTruthy()
 
     await act(async () => screen.getByText('The wall').click())
-    await act(async () => screen.getByText(/Take to Living room/).click())
+    await act(async () => screen.getByText('Choose vinyl').click())
+    expect(screen.getByRole('dialog')).toBeTruthy()
+    await act(async () => screen.getByText('Living room').click())
     expect(screen.getByTestId('scene')).toBeTruthy()
-    expect(screen.getByText('▶ Start')).toBeTruthy()
     expect(screen.getByText('3x')).toBeTruthy()
     expect(screen.queryByText(/skip/i)?.textContent ?? '').toMatch(/No skipping/)
-    expect(useSpindle.getState().turntables[0].recordId).toBe(useSpindle.getState().records[0].id)
+    const st = useSpindle.getState()
+    const recId = st.records[0].id
+    expect(st.turntables[0].heldRecordId).toBe(recId)
+    expect(st.turntables[0].recordId).toBeNull()
+    // lid closed: the record can't go on yet
+    expect(st.dropOnPlatter('deck-1')).toBe(false)
+    await act(async () => st.setLid('deck-1', true))
+    await act(async () => void useSpindle.getState().dropOnPlatter('deck-1'))
+    expect(useSpindle.getState().turntables[0].recordId).toBe(recId)
+    expect(useSpindle.getState().turntables[0].heldRecordId).toBeNull()
 
     await act(async () => screen.getByText('+ Add a turntable').click())
     await act(async () => screen.getByText('Add turntable').click())

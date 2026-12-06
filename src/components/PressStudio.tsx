@@ -123,7 +123,7 @@ export function PressStudio() {
           >
             <input
               type="file"
-              accept="audio/*"
+              accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.oga,.opus,.flac"
               data-testid="audio-input"
               onChange={(e) => e.target.files?.[0] && void takeAudio(e.target.files[0])}
             />

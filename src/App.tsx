@@ -92,12 +92,15 @@ export default function App() {
       <header className="top">
         <div className="brand">
           <svg viewBox="0 0 32 32" width="30" height="30" aria-hidden>
-            <circle cx="16" cy="16" r="15" fill="#111" stroke="#f59e0b" strokeWidth="1.5" />
+            <circle cx="16" cy="16" r="15" fill="#111" stroke="#7a4f1d" strokeWidth="1.5" />
             <circle cx="16" cy="16" r="10" fill="none" stroke="#333" />
-            <circle cx="16" cy="16" r="5" fill="#f59e0b" />
+            <circle cx="16" cy="16" r="5" fill="#e08a2c" />
             <circle cx="16" cy="16" r="1.2" fill="#111" />
           </svg>
-          <span>Spindle</span>
+          <span>
+            Spindle
+            <small>HIGH FIDELITY RECORD ROOM</small>
+          </span>
           {playing && <em className="onair">on air</em>}
         </div>
         <nav>

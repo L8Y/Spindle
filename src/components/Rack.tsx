@@ -6,6 +6,7 @@ import { VinylSvg } from './VinylSvg'
 import { fmt } from './PressStudio'
 import { deleteBlob } from '../lib/db'
 import { deck } from '../audio/engine'
+import { BODY_SWATCH } from './Desk'
 
 export function Rack() {
   const records = useSpindle((s) => s.records)
@@ -34,21 +35,57 @@ export function Rack() {
   )
 }
 
-function Sleeve({ rec }: { rec: VinylRecord }) {
-  const cover = useCover(rec.coverKey)
-  const { turntables, placeRecord, setActiveTurntable, setView, deleteRecord, toast } = useSpindle()
-  const on = turntables.find((t) => t.recordId === rec.id)
-  const [target, setTarget] = useState(on?.id ?? turntables[0]?.id)
-
-  function take() {
-    const t = turntables.find((x) => x.id === target) ?? turntables[0]
-    if (!t) return
-    if (t.recordId && t.recordId !== rec.id) deck(t.id).hardStop()
-    if (on && on.id !== t.id) deck(on.id).load(null)
-    placeRecord(t.id, rec.id)
-    setActiveTurntable(t.id)
+function TurntablePicker({ rec, onClose }: { rec: VinylRecord; onClose: () => void }) {
+  const { turntables, records, holdRecord, setActiveTurntable, setView } = useSpindle()
+  function choose(id: string) {
+    const on = turntables.find((t) => t.recordId === rec.id)
+    if (on) deck(on.id).load(null)
+    holdRecord(id, rec.id)
+    setActiveTurntable(id)
     setView('desk')
   }
+  return (
+    <div className="modal-back" onClick={onClose}>
+      <div className="modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Choose a turntable">
+        <header>
+          <VinylSvg color={rec.color} accent={rec.accent} finish={rec.finish} size={64} />
+          <div>
+            <small>Taking out</small>
+            <h3>{rec.title}</h3>
+          </div>
+        </header>
+        <p className="hint">Which turntable should it go to? It will wait on that desk for you to set it on the platter.</p>
+        <div className="picker">
+          {turntables.map((t) => {
+            const on = records.find((r) => r.id === t.recordId)
+            const e = deck(t.id)
+            return (
+              <button key={t.id} className="picker-deck" onClick={() => choose(t.id)}>
+                <span className="mini-deck" style={{ background: BODY_SWATCH(t.body) }}>
+                  <i className={e.platter > 0.05 ? 'spin' : ''} style={on ? { background: on.color } : undefined} />
+                  <b />
+                </span>
+                <span className="picker-text">
+                  <strong>{t.name}</strong>
+                  <small>{on ? `${e.playing ? 'Playing' : 'Holding'} “${on.title}”` : 'Free'}</small>
+                </span>
+              </button>
+            )
+          })}
+        </div>
+        <button className="btn ghost small" onClick={onClose}>
+          Leave it on the shelf
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function Sleeve({ rec }: { rec: VinylRecord }) {
+  const cover = useCover(rec.coverKey)
+  const { turntables, setActiveTurntable, setView, deleteRecord, toast } = useSpindle()
+  const on = turntables.find((t) => t.recordId === rec.id || t.heldRecordId === rec.id)
+  const [picking, setPicking] = useState(false)
 
   const [armed, setArmed] = useState(false)
   async function remove() {
@@ -67,7 +104,8 @@ function Sleeve({ rec }: { rec: VinylRecord }) {
   const dustPct = Math.round(rec.dust * 100)
   return (
     <article className={`sleeve ${on ? 'out' : ''}`}>
-      <div className="sleeve-art">
+      {picking && <TurntablePicker rec={rec} onClose={() => setPicking(false)} />}
+      <div className="sleeve-art" onClick={() => !on && setPicking(true)}>
         <div className="peek">
           <VinylSvg color={rec.color} accent={rec.accent} finish={rec.finish} labelUrl={cover} labelText={rec.title} size={150} />
         </div>
@@ -99,18 +137,21 @@ function Sleeve({ rec }: { rec: VinylRecord }) {
           <em>{dustPct < 8 ? 'Clean' : dustPct < 40 ? 'A little dusty' : dustPct < 75 ? 'Dusty' : 'Needs a brush'}</em>
         </div>
         <div className="row tight">
-          {turntables.length > 1 && (
-            <select value={target} onChange={(e) => setTarget(e.target.value)} aria-label="Turntable">
-              {turntables.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
+          {on ? (
+            <button
+              className="btn small primary"
+              onClick={() => {
+                setActiveTurntable(on.id)
+                setView('desk')
+              }}
+            >
+              Go to {on.name}
+            </button>
+          ) : (
+            <button className="btn small primary" onClick={() => setPicking(true)}>
+              Choose vinyl
+            </button>
           )}
-          <button className="btn small primary" onClick={take}>
-            {on && on.id === target ? 'Go to desk' : turntables.length > 1 ? 'Take it' : `Take to ${turntables[0]?.name}`}
-          </button>
           <button className={`btn small ghost ${armed ? 'danger' : 'icon'}`} title="Throw away" onClick={() => void remove()}>
             {armed ? 'Sure? Tap again' : '✕'}
           </button>

@@ -27,6 +27,14 @@ interface SpindleState {
   setActiveTurntable: (id: string) => void
   placeRecord: (turntableId: string, recordId: string) => void
   liftRecord: (turntableId: string) => void
+  /** take a record out of the rack and lay it on a turntable's desk */
+  holdRecord: (turntableId: string, recordId: string) => void
+  /** move the record on the desk onto the platter */
+  dropOnPlatter: (turntableId: string) => boolean
+  /** lift the platter record back onto the desk (or the rack if the desk is taken) */
+  liftToDesk: (turntableId: string) => void
+  /** sleeve the desk record and put it back in the rack */
+  returnHeld: (turntableId: string) => void
   setLid: (turntableId: string, open: boolean) => void
 
   toast: (text: string) => void
@@ -57,7 +65,11 @@ export const useSpindle = create<SpindleState>()(
       deleteRecord: (id) =>
         set((s) => ({
           records: s.records.filter((r) => r.id !== id),
-          turntables: s.turntables.map((t) => (t.recordId === id ? { ...t, recordId: null } : t)),
+          turntables: s.turntables.map((t) => ({
+            ...t,
+            recordId: t.recordId === id ? null : t.recordId,
+            heldRecordId: t.heldRecordId === id ? null : t.heldRecordId,
+          })),
         })),
       addDust: (id, amount) =>
         set((s) => ({ records: s.records.map((r) => (r.id === id ? { ...r, dust: clamp01(r.dust + amount) } : r)) })),
@@ -84,6 +96,33 @@ export const useSpindle = create<SpindleState>()(
             return t
           }),
         })),
+      holdRecord: (turntableId, recordId) =>
+        set((s) => ({
+          turntables: s.turntables.map((t) => {
+            const clear = {
+              recordId: t.recordId === recordId ? null : t.recordId,
+              heldRecordId: t.heldRecordId === recordId ? null : t.heldRecordId,
+            }
+            if (t.id === turntableId) return { ...t, ...clear, heldRecordId: recordId }
+            return { ...t, ...clear }
+          }),
+        })),
+      dropOnPlatter: (turntableId) => {
+        const t = get().turntables.find((x) => x.id === turntableId)
+        if (!t?.heldRecordId || t.recordId || !t.lidOpen) return false
+        set((s) => ({
+          turntables: s.turntables.map((x) => (x.id === turntableId ? { ...x, recordId: x.heldRecordId!, heldRecordId: null } : x)),
+        }))
+        return true
+      },
+      liftToDesk: (turntableId) =>
+        set((s) => ({
+          turntables: s.turntables.map((t) =>
+            t.id === turntableId ? { ...t, recordId: null, heldRecordId: t.heldRecordId ?? t.recordId } : t,
+          ),
+        })),
+      returnHeld: (turntableId) =>
+        set((s) => ({ turntables: s.turntables.map((t) => (t.id === turntableId ? { ...t, heldRecordId: null } : t)) })),
       liftRecord: (turntableId) =>
         set((s) => ({ turntables: s.turntables.map((t) => (t.id === turntableId ? { ...t, recordId: null } : t)) })),
       setLid: (turntableId, open) =>
