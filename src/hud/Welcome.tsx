@@ -4,44 +4,8 @@ import { VinylSvg } from '../components/VinylSvg'
 import { ChoosePassword, SignIn } from './CloudSheet'
 import { useWelcome } from './welcomeStore'
 
-/** the first page: a record sleeve with Sign in and Continue as guest; its back holds the sign-in form */
-type Look = 'tailgate' | 'lp' | 'window'
-const LOOKS: Look[] = ['tailgate', 'lp', 'window']
-
-/** which cover the sleeve wears (?cover= lets you compare them while developing) */
-function coverLook(): Look {
-  const asked = import.meta.env.DEV ? new URLSearchParams(window.location.search).get('cover') : null
-  return LOOKS.includes(asked as Look) ? (asked as Look) : 'tailgate'
-}
-
-/** the painted part of the cover, above the buttons */
-function Art({ look }: { look: Look }) {
-  if (look === 'tailgate')
-    return (
-      <>
-        <span className="tg-lamp l" aria-hidden />
-        <span className="tg-lamp r" aria-hidden />
-        <small className="sleeve-kicker">The record room</small>
-        <h1 className="sleeve-title">Spindle</h1>
-        <p className="sleeve-tag">
-          Press <i>·</i> Play <i>·</i> Drop the needle
-        </p>
-      </>
-    )
-  if (look === 'lp')
-    return (
-      <>
-        <div className="lp-top">
-          <span className="lp-stereo">Stereo</span>
-          <span>33⅓ RPM · SPN 001</span>
-        </div>
-        <div className="lp-sun" aria-hidden />
-        <h1 className="sleeve-title">Spindle</h1>
-        <p className="sleeve-tag">
-          <i>The record room</i> · press your songs into vinyl and drop the needle
-        </p>
-      </>
-    )
+/** the die-cut cover: bold painted shapes, and a round window where the record spins */
+function Art() {
   return (
     <>
       <span className="bh q1" aria-hidden />
@@ -58,8 +22,8 @@ function Art({ look }: { look: Look }) {
   )
 }
 
+/** the first page: a record sleeve with Sign in and Continue as guest; its back holds the sign-in form */
 export function Welcome() {
-  const look = coverLook()
   const open = useWelcome((s) => s.open)
   const side = useWelcome((s) => s.side)
   const status = useCloud((s) => s.status)
@@ -93,14 +57,9 @@ export function Welcome() {
   return (
     <div className={`welcome ${leaving ? 'leaving' : ''}`} role="dialog" aria-modal="true" aria-label="Welcome to Spindle">
       {side === 'cover' ? (
-        <div className={`sleeve-stage look-${look}`} key="cover">
-          {look !== 'window' && (
-            <div className="sleeve-disc" aria-hidden>
-              <VinylSvg color="#121212" accent="#f2a516" finish="solid" labelText="Spindle" size={300} spinning />
-            </div>
-          )}
-          <section className={`sleeve cover ${look}`} data-testid="welcome-cover">
-            <Art look={look} />
+        <div className="sleeve-stage look-window" key="cover">
+          <section className="sleeve cover window" data-testid="welcome-cover">
+            <Art />
             <div className="sleeve-actions">
               {online && (
                 <button className="btn primary big" onClick={() => useWelcome.getState().flip('back')}>
@@ -114,7 +73,6 @@ export function Welcome() {
             <p className="sleeve-fine">
               {online ? 'Sign-in is invite only. ' : ''}As a guest, your music stays in this browser.
             </p>
-            {look === 'tailgate' && <span className="fringe" aria-hidden />}
           </section>
         </div>
       ) : (

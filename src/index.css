@@ -500,11 +500,8 @@ div.prompt { padding: 0 16px; cursor: default; pointer-events: none; }
   animation: fade-in 0.35s ease;
 }
 .welcome.leaving { animation: fade-out 0.45s ease forwards; }
-.welcome.leaving .sleeve-disc { animation: disc-in 0.45s ease forwards; }
 .sleeve-stage { position: relative; width: min(390px, 100%); margin: auto; padding-top: 132px; }
 .sleeve-stage.back { padding-top: 0; }
-.sleeve-disc { position: absolute; top: 0; left: 50%; width: 76%; transform: translateX(-50%); animation: disc-out 0.9s cubic-bezier(.2,.8,.2,1) both; }
-.sleeve-disc svg { display: block; width: 100%; height: auto; filter: drop-shadow(0 10px 18px rgba(0,0,0,0.55)); animation-duration: 7s; }
 .sleeve {
   position: relative; border-radius: 6px; color: var(--chalk);
   border: 3px solid var(--saffron);
@@ -526,7 +523,6 @@ div.prompt { padding: 0 16px; cursor: default; pointer-events: none; }
 }
 .sleeve.cover::after { content: ''; position: absolute; left: 50%; top: -3px; width: 46%; height: 10px; transform: translateX(-50%);
   border-radius: 0 0 50% 50% / 0 0 100% 100%; background: rgba(0,0,0,0.45); }
-.sleeve-cat { position: absolute; right: 14px; bottom: 22px; font: 700 9px var(--mono); letter-spacing: 0.2em; color: var(--saffron-2); opacity: 0.8; }
 .sleeve-kicker { font: 700 10.5px var(--mono); letter-spacing: 0.32em; text-transform: uppercase; color: var(--saffron-2); }
 .sleeve-title { margin: -6px 0 0; font: 400 clamp(54px, 17vw, 74px)/1 var(--sign); color: var(--saffron-2);
   text-shadow: 0 3px 0 #4a0e17, 0 5px 0 rgba(0,0,0,0.35), 0 0 22px rgba(255,201,74,0.35); }
@@ -551,8 +547,6 @@ div.prompt { padding: 0 16px; cursor: default; pointer-events: none; }
 .sleeve-body { padding: 16px 16px 44px; display: flex; flex-direction: column; gap: 14px; }
 @keyframes fade-in { from { opacity: 0; } }
 @keyframes fade-out { to { opacity: 0; visibility: hidden; } }
-@keyframes disc-out { from { transform: translate(-50%, 120px) rotate(-40deg); } }
-@keyframes disc-in { to { transform: translate(-50%, 140px); } }
 @keyframes flip-in { from { opacity: 0; transform: perspective(900px) rotateY(-70deg); } }
 
 /* the guest tour: one painted card under the name board */
@@ -574,73 +568,9 @@ div.prompt { padding: 0 16px; cursor: default; pointer-events: none; }
 .tour-actions .btn.ghost { color: var(--chalk); }
 .account-btn.tour-glow { animation: glow 1.2s ease-in-out infinite; }
 @keyframes glow { 50% { box-shadow: 0 0 0 3px var(--saffron-2), 0 0 18px rgba(255,201,74,0.9); } }
-@media (prefers-reduced-motion: reduce) { .welcome, .sleeve, .sleeve-disc, .tour-card, .account-btn.tour-glow { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .welcome, .sleeve, .tour-card, .account-btn.tour-glow { animation: none; } }
 
-/* ── cover 1: a painted truck tailgate: chrome trim, teal panel, shadow-stacked lettering, a fringe hanging below ── */
-.sleeve.cover.tailgate {
-  border: none; border-radius: 10px; padding: 36px 28px 40px; overflow: visible;
-  background:
-    var(--grain),
-    radial-gradient(circle at 50% 30%, rgba(255,201,74,0.35), transparent 40%),
-    repeating-conic-gradient(from 0deg at 50% 30%, rgba(255,255,255,0.05) 0 5deg, transparent 5deg 10deg),
-    linear-gradient(180deg, #11807a, #0a514d 70%, #083e3b);
-  box-shadow:
-    inset 0 0 0 5px #e9ecf2, inset 0 0 0 7px #8a90a0, inset 0 0 0 9px #f5f7fb,
-    inset 0 0 0 14px var(--oxblood), inset 0 0 0 16px var(--saffron),
-    0 0 0 3px #1a1a1a, 0 26px 50px rgba(0,0,0,0.7);
-}
-.sleeve.cover.tailgate::after { display: none; }
-.tailgate .sleeve-kicker {
-  color: var(--chalk); background: var(--oxblood); padding: 7px 22px; font-size: 10px; letter-spacing: 0.3em;
-  clip-path: polygon(0 0, 100% 0, 93% 50%, 100% 100%, 0 100%, 7% 50%); box-shadow: inset 0 -2px 0 rgba(0,0,0,0.3);
-}
-.tailgate .sleeve-title {
-  margin: 4px 0 2px; font-size: clamp(60px, 19vw, 82px); color: var(--saffron-2); transform: rotate(-5deg);
-  -webkit-text-stroke: 2px #3a0b12;
-  text-shadow: 2px 2px 0 #fff, 4px 4px 0 var(--coral), 7px 7px 0 #3a0b12, 0 0 30px rgba(255,201,74,0.4);
-}
-.tailgate .sleeve-tag { font: 600 13px var(--sans); letter-spacing: 0.22em; text-transform: uppercase; color: var(--chalk); }
-.tailgate .sleeve-tag i { color: var(--saffron-2); font-style: normal; padding: 0 4px; }
-.tg-lamp { position: absolute; top: 28px; width: 26px; height: 38px; border-radius: 50% 50% 46% 46% / 60% 60% 40% 40%;
-  background: radial-gradient(circle at 50% 35%, #fff 0 12%, var(--saffron-2) 30%, var(--coral) 75%);
-  box-shadow: 0 0 14px rgba(255,201,74,0.9), 0 0 0 2px #3a0b12; }
-.tg-lamp.l { left: 30px; } .tg-lamp.r { right: 30px; }
-.tailgate .sleeve-fine { color: #d8f1ee; }
-.tailgate .btn.guest:not(.primary) { background: linear-gradient(180deg, var(--oxblood-2), var(--oxblood)); border-color: #3a0b12; color: var(--chalk); }
-.fringe { position: absolute; left: 18px; right: 18px; bottom: -20px; height: 22px; pointer-events: none;
-  background:
-    radial-gradient(circle at 50% 85%, var(--saffron-2) 0 3px, transparent 3.5px) 0 0 / 18px 22px repeat-x,
-    linear-gradient(225deg, var(--coral) 9px, transparent 9px) 0 0 / 18px 22px repeat-x,
-    linear-gradient(135deg, var(--coral) 9px, transparent 9px) 0 0 / 18px 22px repeat-x;
-  filter: drop-shadow(0 3px 2px rgba(0,0,0,0.5)); }
-
-/* ── cover 2: a worn 70s LP: cream card, a striped sunset, ring wear where the record pressed through ── */
-.sleeve.cover.lp {
-  border: none; border-radius: 3px; color: var(--navy); justify-content: flex-start; padding: 0 0 26px; overflow: hidden;
-  background:
-    radial-gradient(circle at 50% 54%, transparent 39%, rgba(90,60,20,0.13) 40%, transparent 42.5%),
-    var(--grain), var(--grain),
-    linear-gradient(170deg, #f6ebd2, #e7d4ae);
-  box-shadow: inset 0 0 34px rgba(110,70,20,0.42), inset 0 0 0 1px rgba(0,0,0,0.25), 0 26px 50px rgba(0,0,0,0.7);
-}
-.sleeve.cover.lp::after { display: none; }
-.lp-top { width: 100%; display: flex; justify-content: space-between; align-items: center; padding: 14px 16px 10px;
-  font: 700 10px var(--mono); letter-spacing: 0.16em; color: var(--oxblood); }
-.lp-stereo { background: var(--oxblood); color: #f6ebd2; padding: 3px 8px; letter-spacing: 0.3em; text-transform: uppercase; }
-.lp-sun { position: relative; width: 100%; height: 118px; margin-bottom: 4px;
-  background:
-    radial-gradient(circle at 50% 100%, #ffd25a 0 26%, #f2a516 26.5% 34%, #ef6a52 34.5% 42%, #b3321f 42.5% 50%, transparent 50.5%),
-    linear-gradient(180deg, transparent, rgba(242,165,22,0.12)); }
-.lp-sun::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 52%;
-  background: repeating-linear-gradient(180deg, #efe1c1 0 4px, transparent 4px 10px); }
-.lp .sleeve-title { margin: 0; font: 400 clamp(56px, 17vw, 76px)/1 var(--serif); color: var(--navy); letter-spacing: -0.02em; text-shadow: none; }
-.lp .sleeve-tag { color: #3b3550; font-size: 14px; max-width: 280px; padding: 0 20px; }
-.lp .sleeve-actions { margin-top: 14px; }
-.lp .btn.primary { background: linear-gradient(180deg, #232b6b, var(--navy)); border-color: #0a0d24; color: #f6ebd2; }
-.lp .btn.guest:not(.primary) { background: transparent; border-color: var(--navy); color: var(--navy); box-shadow: none; }
-.lp .sleeve-fine { color: #3b3550; }
-
-/* ── cover 3: a die-cut sleeve: bold shapes, and a round window where the spinning record shows through ── */
+/* ── the cover: a die-cut sleeve: bold shapes, and a round window where the spinning record shows through ── */
 .sleeve-stage.look-window { padding-top: 0; }
 .sleeve.cover.window {
   border: none; border-radius: 4px; color: var(--navy); overflow: hidden; padding: 26px 26px 30px; gap: 8px;
@@ -664,7 +594,6 @@ div.prompt { padding: 0 16px; cursor: default; pointer-events: none; }
 .window .btn.guest:not(.primary) { background: linear-gradient(180deg, var(--coral), #d4523b); border-color: #8f2f1f; color: #fff; }
 .window .sleeve-fine { position: relative; color: #3b3550; }
 .sleeve.cover > * { flex-shrink: 0; }
-.tailgate .sleeve-tag { letter-spacing: 0.14em; font-size: 12.5px; }
-.sleeve.cover.tailgate, .sleeve.cover.lp, .sleeve.cover.window { aspect-ratio: auto; min-height: min(390px, calc(100vw - 36px)); }
-.tailgate .sleeve-tag { white-space: nowrap; letter-spacing: 0.08em; font-size: 12px; }
+
+.sleeve.cover.window { aspect-ratio: auto; min-height: min(390px, calc(100vw - 36px)); }
 .window .sleeve-tag { padding: 0 18px; }
