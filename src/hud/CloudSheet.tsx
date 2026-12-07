@@ -459,7 +459,7 @@ function SignedIn() {
   const [editing, setEditing] = useState(false)
   const [newName, setNewName] = useState('')
   const online = records.filter((r) => r.cloud?.mine).length
-  const waiting = records.filter((r) => !r.demo && !r.cloud).length
+  const waiting = records.filter((r) => !r.demo && !r.starter && !r.cloud).length
   if (!user) return null
   return (
     <div className="stack">
@@ -756,7 +756,7 @@ function PlaylistCard({ pl }: { pl: CloudPlaylist }) {
   const [pick, setPick] = useState('')
   const owner = pl.owner === me?.id
   const onIt = new Set(pl.records.map((r) => r.id))
-  const mine = records.filter((r) => !r.demo && (!r.cloud || r.cloud.mine) && !onIt.has(r.id))
+  const mine = records.filter((r) => !r.demo && !r.starter && (!r.cloud || r.cloud.mine) && !onIt.has(r.id))
   const text = (url: string) => `Join my Spindle playlist “${pl.name}” and hear my records: ${url}`
 
   async function getLink() {

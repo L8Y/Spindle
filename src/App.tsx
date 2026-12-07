@@ -3,6 +3,7 @@ import { useSpindle } from "./store";
 import { deck, onAudioNotice } from "./audio/engine";
 import { useMediaSession } from "./audio/mediaSession";
 import { DEMO_SONGS, demoLength, makeDemoCover, makeDemoTrack } from "./audio/demo";
+import { isStarterKey, pressStarters, starterSongUrl } from "./audio/starter";
 import { allTracks } from "./lib/sides";
 import { blobUrl, deleteBlob, putBlob, uid } from "./lib/db";
 import { Room } from "./room/Room";
@@ -35,7 +36,7 @@ function useDustAndDecks() {
           await putBlob(`cover:${id}`, cover);
           // the other two songs are made the first time the needle needs them
           const st = useSpindle.getState();
-          if (st.seeded || st.records.length) return;
+          if (st.seeded || st.records.some((r) => !r.starter)) return;
           st.addRecord({
             id,
             title: "First Light",
@@ -55,6 +56,14 @@ function useDustAndDecks() {
           console.error("Spindle could not press the demo record", err);
         }
       })();
+    }
+
+    // the free starter records go on the wall once, after the house band's; a guest has music to play straight away
+    if (!s.startersSeeded) {
+      s.markStartersSeeded();
+      void pressStarters()
+        .then((recs) => useSpindle.getState().addRecordsAfter(recs))
+        .catch((err) => console.error("Spindle could not put the starter records up", err));
     }
 
     // a demo pressing from before records had two sides gets its Side B
@@ -121,6 +130,7 @@ function demoSides(id: string): Record<SideId, Track[]> {
 
 /** a song's sound, made again for the demo pressing if this browser lost it */
 async function soundFor(rec: VinylRecord, tr: Track): Promise<string | undefined> {
+  if (isStarterKey(tr.audioKey)) return starterSongUrl(tr.audioKey);
   const u = await blobUrl(tr.audioKey);
   if (u) return u;
   if (!isDemo(rec)) return undefined;

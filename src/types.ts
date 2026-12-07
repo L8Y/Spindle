@@ -30,6 +30,10 @@ export interface VinylRecord {
   plays: number
   /** the house band's demo pressing, whose sound can be made again if it goes missing */
   demo?: boolean
+  /** one of the free starter records every room begins with; its song is served with the site, never uploaded */
+  starter?: boolean
+  /** who made the music and its licence, shown with the record */
+  credit?: string
   /** set once the record is kept online (signed-in mode) */
   cloud?: RecordCloud
 }

@@ -13,9 +13,13 @@ interface SpindleState {
   activeTurntableId: string
   lastSeen: number
   seeded: boolean
+  /** the free starter records have been put on the wall once */
+  startersSeeded: boolean
   toasts: Toast[]
 
   addRecord: (r: VinylRecord) => void
+  /** put records on the wall after the ones already there */
+  addRecordsAfter: (rs: VinylRecord[]) => void
   updateRecord: (id: string, patch: Partial<VinylRecord>) => void
   deleteRecord: (id: string) => void
   addDust: (id: string, amount: number) => void
@@ -45,6 +49,7 @@ interface SpindleState {
   dismissToast: (id: number) => void
   markSeen: () => void
   markSeeded: () => void
+  markStartersSeeded: () => void
 }
 
 export const MAX_TURNTABLES = 4
@@ -61,10 +66,12 @@ export const useSpindle = create<SpindleState>()(
       activeTurntableId: firstDeck.id,
       lastSeen: Date.now(),
       seeded: false,
+      startersSeeded: false,
       toasts: [],
       carrying: null,
 
       addRecord: (r) => set((s) => ({ records: [r, ...s.records] })),
+      addRecordsAfter: (rs) => set((s) => ({ records: [...s.records, ...rs.filter((r) => !s.records.some((x) => x.id === r.id))] })),
       updateRecord: (id, patch) =>
         set((s) => ({ records: s.records.map((r) => (r.id === id ? { ...r, ...patch } : r)) })),
       deleteRecord: (id) =>
@@ -154,6 +161,7 @@ export const useSpindle = create<SpindleState>()(
       dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
       markSeen: () => set({ lastSeen: Date.now() }),
       markSeeded: () => set({ seeded: true }),
+      markStartersSeeded: () => set({ startersSeeded: true }),
     }),
     {
       name: 'spindle',
@@ -168,6 +176,7 @@ export const useSpindle = create<SpindleState>()(
         activeTurntableId: s.activeTurntableId,
         lastSeen: s.lastSeen,
         seeded: s.seeded,
+        startersSeeded: s.startersSeeded,
         carrying: s.carrying,
       }),
       version: 4,

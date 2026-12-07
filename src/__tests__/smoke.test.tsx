@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import 'fake-indexeddb/auto'
 import { describe, expect, it, vi } from 'vitest'
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
 // the 3D room needs WebGL, which jsdom doesn't have
 vi.mock('../room/Room', () => ({ Room: () => <div data-testid="room" />, hudLayout: { right: 0, bottom: 0 } }))
@@ -62,8 +62,18 @@ describe('Spindle', () => {
     await act(async () => {
       await new Promise((r) => setTimeout(r, 50))
     })
+    // the house band's record and the five free starter records, each credited
+    await waitFor(() => expect(useSpindle.getState().records.length).toBe(6))
     const st = useSpindle.getState()
-    expect(st.records.length).toBe(1)
+    expect(st.records.filter((r) => r.demo)).toHaveLength(1)
+    const starters = st.records.filter((r) => r.starter)
+    expect(starters.map((r) => r.title)).toEqual(['Cloud Dancer', 'Skye Cuillin', 'Hillbilly Swing', 'Club Seamus', 'Le Grand Chase'])
+    for (const r of starters) {
+      expect(r.credit).toContain('Kevin MacLeod (incompetech.com)')
+      expect(r.credit).toContain('Creative Commons: By Attribution 4.0')
+      expect(r.sides.A[0].audioKey).toBe(`starter:${r.id.replace('starter-', '')}`)
+    }
+    expect(st.startersSeeded).toBe(true)
     expect(screen.queryByText(/skip/i)).toBeNull()
 
     // walk to the pressing table
@@ -88,8 +98,12 @@ describe('Spindle', () => {
     // the wall lists the demo record; bring it to your hands
     await act(async () => useRoom.getState().setMode('wall'))
     expect(screen.getAllByText('First Light').length).toBeGreaterThan(0)
-    await act(async () => screen.getByText('Bring to me').click())
+    // the starter records hang there too, credited under the list
+    expect(screen.getByTestId('starter-credit').textContent).toMatch(/Kevin MacLeod \(incompetech\.com\) · Licensed under Creative Commons: By Attribution 4\.0/)
+    const demoRow = screen.getByText('First Light', { selector: '.row-text b' }).closest('li') as HTMLElement
+    await act(async () => within(demoRow).getByText('Bring to me').click())
     const recId = st.records[0].id
+    expect(st.records[0].demo).toBe(true)
     expect(useSpindle.getState().carrying).toBe(recId)
     expect(screen.getByText('In your hands', { selector: 'small' })).toBeTruthy()
 

@@ -372,7 +372,7 @@ function forgetJoin() {
 }
 
 const needsUpload = (r: VinylRecord) =>
-  !r.demo && (!r.cloud || (r.cloud.mine && r.cloud.sig !== sigOf(r))) && !(r.cloud && !r.cloud.mine)
+  !r.demo && !r.starter && (!r.cloud || (r.cloud.mine && r.cloud.sig !== sigOf(r))) && !(r.cloud && !r.cloud.mine)
 
 /** send a record's songs and sleeve up (once), then save its details */
 async function uploadRecord(a: CloudApi, me: CloudUser, r: VinylRecord) {

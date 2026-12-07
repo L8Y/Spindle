@@ -597,3 +597,7 @@ div.prompt { padding: 0 16px; cursor: default; pointer-events: none; }
 
 .sleeve.cover.window { aspect-ratio: auto; min-height: min(390px, calc(100vw - 36px)); }
 .window .sleeve-tag { padding: 0 18px; }
+
+/* who made the starter records' music, under the wall's list */
+.fine.credit { margin-top: 10px; line-height: 1.45; }
+.fine.credit a { color: inherit; text-decoration: underline; }

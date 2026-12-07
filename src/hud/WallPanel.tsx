@@ -1,4 +1,5 @@
 import { recordLength, sidesSummary } from '../lib/sides'
+import { STARTER_CREDIT, STARTER_LICENCE_URL } from "../audio/starter";
 import { forgetRecord } from '../cloud/cloudStore'
 import { useState } from "react";
 import { useSpindle } from "../store";
@@ -57,11 +58,21 @@ export function WallPanel() {
           </button>
         </div>
       ) : (
-        <ul className="rows">
-          {sorted.map((r) => (
-            <WallRow key={r.id} rec={r} />
-          ))}
-        </ul>
+        <>
+          <ul className="rows">
+            {sorted.map((r) => (
+              <WallRow key={r.id} rec={r} />
+            ))}
+          </ul>
+          {sorted.some((r) => r.starter) && (
+            <p className="fine credit" data-testid="starter-credit">
+              Free starter records: “Cloud Dancer”, “Skye Cuillin”, “Hillbilly Swing”, “Club Seamus” and “Le Grand Chase” by {STARTER_CREDIT}.{" "}
+              <a href={STARTER_LICENCE_URL} target="_blank" rel="noreferrer">
+                Read the licence
+              </a>
+            </p>
+          )}
+        </>
       )}
     </>
   );
@@ -95,8 +106,9 @@ function WallRow({ rec }: { rec: VinylRecord }) {
           <b>{rec.title}</b>
           <small>
             {rec.cloud && !rec.cloud.mine ? `from ${rec.cloud.ownerName || "a friend"} · ` : ""}
-            {rec.artist} · {sidesSummary(rec)} · {fmt(recordLength(rec))} · {where}
+            {rec.artist} · {rec.starter ? "CC BY 4.0" : sidesSummary(rec)} · {fmt(recordLength(rec))} · {where}
           </small>
+
         </span>
         <span className="row-act">
           {inHands ? (
